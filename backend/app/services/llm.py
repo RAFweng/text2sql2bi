@@ -1,0 +1,44 @@
+from typing import Any
+
+from langchain.chat_models import init_chat_model
+
+from app.core.config import settings
+
+# 获取大模型对象
+_llm = None
+
+
+def get_llm():
+    global _llm
+
+    if _llm is not None:
+        return _llm
+
+    _llm = init_chat_model(
+        model=settings.LLM_MODEL,
+        model_provider=settings.LLM_MODEL_PROVIDER,
+        api_key=settings.LLM_API_KEY,
+        base_url=settings.LLM_BASE_URL,
+        temperature=0
+    )
+
+    return _llm
+
+
+async def invoke_text(prompt: str) -> str:
+    response = await get_llm().ainvoke(prompt)
+    if isinstance(response.content, str):
+        return response.content.strip()
+    return "".join(
+        str(part)
+        for part in response.content
+    ).strip()
+
+
+if __name__ == '__main__':
+    import asyncio
+    import selectors
+
+    result = asyncio.run(invoke_text("你好，你是谁"),
+                         loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector()))
+    print(result)

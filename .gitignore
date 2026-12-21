@@ -1,0 +1,30 @@
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# 前端
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 临时文件
+_my_test/
+tmp.txt
+
+# 运行产物
+backend/app/services/graph.png
