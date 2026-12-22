@@ -30,7 +30,7 @@ def secure_sql(sql, max_rows=500):
 
     statements = sqlglot.parse(sql, dialect="postgres")
 
-    if len(statements) > 1:
+    if len(statements) != 1:
         raise SQLGuardError("Only one statement is allowed")
 
     statement = statements[0]

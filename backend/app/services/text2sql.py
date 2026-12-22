@@ -101,7 +101,7 @@ async def generate_sql(state: BIState) -> dict:
         }
 
     try:
-        sql = extract_sql(content)
+        sql = extract_sql(data)
     except Exception as e:
         return {"error": f"SQL 生成失败：{e}", "attempt": attempt, }
 
@@ -117,20 +117,13 @@ async def generate_sql(state: BIState) -> dict:
     }
 
 
-def extract_sql(text: str) -> str:
-    try:
-        data = json.loads(text.strip())
-    except json.JSONDecodeError as exc:
-        raise ValueError(
-            "模型没有返回合法JSON"
-        ) from exc
-
-    if not isinstance(data, dict):
+def extract_sql(payload: dict) -> str:
+    if not isinstance(payload, dict):
         raise ValueError(
             "模型返回结果必须是JSON对象"
         )
 
-    sql = data.get("sql").strip()
+    sql = payload.get("sql").strip()
     if not isinstance(sql, str) or not sql:
         raise ValueError(
             "模型返回结果缺少有效的 SQL 语句"
@@ -220,7 +213,7 @@ def route_after_validate(state: BIState) -> str:
 def route_after_execute(state: BIState) -> str:
     if state.get('error'):
         return "generate_sql" if _can_retry(state) else "end"
-    return "end"
+    return "visualize"
 
 
 def build_graph():
@@ -266,11 +259,11 @@ def build_graph():
         route_after_execute,
         {
             "generate_sql": "generate_sql",
+            "visualize": "visualize",
             "end": END,
         }
     )
 
-    builder.add_edge("execute_sql", "visualize")
     builder.add_edge("visualize", END)
 
     graph = builder.compile()
@@ -294,8 +287,8 @@ if __name__ == '__main__':
 
     result = asyncio.run(
         compiled_graph.ainvoke({
-            # "question": "统计每个地区的已支付订单销售额",
-            "question": "统计每个用户在投广告上的消耗金额",
+            "question": "统计每个地区的已支付订单销售额",
+            # "question": "统计每个用户在投广告上的消耗金额",
             "error": None,
         }),
         loop_factory=lambda: asyncio.SelectorEventLoop(selectors.SelectSelector())
