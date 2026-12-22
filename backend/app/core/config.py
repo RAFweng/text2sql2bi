@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     LLM_MODEL_PROVIDER: str
     LLM_TIMEOUT_SECONDS: int
 
+    # ── 图表推荐 ──────────────────────────────────────
+    CHART_SAMPLE_ROWS: int = 10
+
     # ── computed ──────────────────────────────────────
     @property
     def allowed_origins(self) -> list[str]:

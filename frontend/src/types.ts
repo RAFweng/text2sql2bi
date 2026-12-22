@@ -1,4 +1,4 @@
-export type ChartType = 'kpi' | 'bar' | 'line' | 'pie' | 'table'
+export type ChartType = 'kpi' | 'bar' | 'line' | 'pie' | 'scatter' | 'stacked_bar' | 'table'
 
 export interface ChartSpec {
   type: ChartType

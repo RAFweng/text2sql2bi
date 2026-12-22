@@ -25,7 +25,7 @@ class QueryRequest(BaseModel):
 
 
 class ChartSpec(BaseModel):
-    type: Literal["kpi", "bar", "line", "pie", "table"]
+    type: Literal["kpi", "bar", "line", "pie", "scatter", "stacked_bar", "table"]
     title: str
     option: dict[str, Any] = Field(default_factory=dict)
 

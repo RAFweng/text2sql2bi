@@ -9,8 +9,10 @@ from langgraph.graph import StateGraph
 
 from app.core.config import settings
 from app.core.database import create_query_pool
-from app.services.chart import chart_spec
+from app.core.prompts import sql_generation_prompt
+from app.services.chart import generate_chart
 from app.services.llm import invoke_text
+from app.core.pg_types import pg_oid_to_kind
 from app.services.schema_catalog import search_schema
 from app.services.sql_guard import secure_sql
 
@@ -27,6 +29,7 @@ class BIState(TypedDict, total=False):
     history: list[dict]
     chart: dict[str, Any]
     chart_type: str
+    column_types: dict[str, str]
 
 
 async def retrieve_schema(state: BIState) -> dict:
@@ -60,28 +63,7 @@ async def generate_sql(state: BIState) -> dict:
 
     history = "\n".join(history_list)
 
-    prompt = f"""你是资深 BI 数据分析师。根据 PostgreSQL Schema，把用户问题转换成一条只读 SELECT SQL。
-
-        输出规则：
-        1. 只输出一个 JSON 对象，不要解释、不要 Markdown 包裹：能回答时 {{"sql":"..."}}；不能回答时 {{"error":"一句话说明缺什么"}}。
-        2. 只能使用Schema中存在的表和字段，问题涉及的表或字段不存在时，不要勉强生成。
-        3. 收入金额使用order_items.quantity * order_items.unit_price。
-        4. 除非用户明确要求，否则订单分析只统计status='paid'。
-        5. 使用PostgreSQL方言。
-        6. 只生成一条SELECT查询，不得生成写操作和DDL。
-
-        Schema：
-        {state.get('schema_context', '')}
-        
-        最近对话消息：
-        {history or "无"}
-
-        用户问题：
-        {state['question']}
-        
-        上一次的错误：
-        {error_msg}
-        """
+    prompt = sql_generation_prompt(state.get('schema_context', ''), history, state['question'], error_msg)
 
     content = await invoke_text(prompt)
 
@@ -158,12 +140,18 @@ async def execute_sql(state: BIState) -> dict:
                 rows = await cur.fetchall()
 
                 columns = [desc.name for desc in cur.description]
+                column_types = {
+                    desc.name: pg_oid_to_kind(desc.type_code)
+                    for desc in cur.description
+                }
+                column_types = {k: v for k, v in column_types.items() if v is not None}
 
                 return {
                     "columns": columns,
                     # jsonable_encoder 将 数据中的一些特殊数据类型转换为json 可以序列化 的类型，比如Decimal,DateTime,UUID
                     "rows": jsonable_encoder([list(row) for row in rows]),
                     "row_count": len(rows),
+                    "column_types": column_types,
                     "error": None
                 }
     except Exception as e:
@@ -171,6 +159,7 @@ async def execute_sql(state: BIState) -> dict:
             "columns": [],
             "rows": [],
             "row_count": 0,
+            "column_types": {},
             "error": f"执行sql失败，原因是{e}"
         }
 
@@ -179,7 +168,7 @@ async def visualize(state: BIState):
     columns = state.get('columns')
     rows = state.get('rows')
 
-    chart = chart_spec(state['question'], columns, rows)
+    chart = await generate_chart(state['question'], columns, rows, state.get('column_types'))
     chart_type = chart["type"]
 
     return {

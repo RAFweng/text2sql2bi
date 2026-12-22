@@ -9,7 +9,7 @@
 - **Schema 检索增强**：按问题向量召回 top-6 张相关表而非注入全库 DDL，跨表 JOIN 也能正确生成。
 - **五层 SQL 安全防线**：AST 白名单、单语句限制、强制 LIMIT、只读事务 + 语句超时、独立只读数据库账号，模型幻觉打不穿数据库。
 - **状态机 + 错误自愈**：LangGraph 编排，任一步失败自动携带异常信息回炉重生成，最多 3 次。
-- **自动图表推荐**：按结果基数与维度语义映射 KPI / 折线 / 饼图 / 柱状 / 表格，直接产出 ECharts 配置。
+- **自动图表推荐**：把查询结果的字段与样例交给模型，由模型判断图表类型与字段角色，代码据此拼接 KPI / 折线 / 饼图 / 柱状 / 散点 / 堆叠柱状 / 表格的 ECharts 配置。
 - **结果缓存**：相同问题命中 Redis 缓存，跳过整条生成链路（默认 10 分钟）。
 - **看板与历史**：分析结果可存为看板，查询历史保留问题、SQL、耗时，支持一键重跑。
 
@@ -23,7 +23,7 @@
 | `generate_sql` | 结合表结构、最近 6 轮对话、上一次报错，生成单条只读 SQL（强制 JSON 输出） |
 | `validate_sql` | sqlglot 解析 AST，校验是否为纯查询，并强制外层 `LIMIT` |
 | `execute_sql` | 只读连接池执行，事务级只读 + 15s 语句超时 |
-| `visualize` | 按列类型、结果行数、维度名词自动选择图表类型 |
+| `visualize` | 模型根据字段类型与样例推荐图表类型，代码据此拼接完整 ECharts 配置 |
 
 三条虚线回边即重试逻辑：`generate_sql` / `validate_sql` / `execute_sql` 任一失败都回到 `generate_sql`，超过重试上限才终止。
 
@@ -71,6 +71,7 @@ npm run dev
 | `SQL_TIMEOUT_SECONDS` | 单条 SQL 执行超时（默认 15） |
 | `SQL_MAX_RETRY` | 生成失败最大重试次数（默认 3） |
 | `CACHE_TTL_SECONDS` | 查询结果缓存时长（默认 600） |
+| `CHART_SAMPLE_ROWS` | 图表推荐时喂给模型的样例行数（默认 10） |
 
 ## 接口
 
@@ -93,7 +94,7 @@ npm run dev
 text2sql2bi/
 ├── backend/app/
 │   ├── api/routes/      # HTTP 路由层，只做参数校验与转发
-│   ├── core/            # 配置、PG 连接池、Redis/Qdrant/Embedding 客户端
+│   ├── core/            # 配置、连接池、外部客户端、类型映射、Prompt 模板
 │   ├── services/        # 业务核心：状态机、Schema 检索、SQL 校验、图表生成、缓存
 │   ├── repositories/    # 数据访问，原生 SQL
 │   └── schemas/         # Pydantic 请求/响应模型

@@ -29,7 +29,7 @@ const suggestions = [
   '不同渠道的订单数量和平均客单价',
 ]
 
-const chartTypeName = computed(() => ({ kpi: '指标卡', bar: '柱状图', line: '趋势图', pie: '占比图', table: '数据表' }[result.value?.chart?.type ?? 'table']))
+const chartTypeName = computed(() => ({ kpi: '指标卡', bar: '柱状图', line: '趋势图', pie: '占比图', scatter: '散点图', stacked_bar: '堆叠柱状图', table: '数据表' }[result.value?.chart?.type ?? 'table']))
 const pageHeading = computed(() => ({
   analysis: ['数据工作台 / 对话分析', '让数据直接回答问题'],
   dashboards: ['数据工作台 / 数据看板', '沉淀你的关键业务洞察'],
@@ -381,7 +381,7 @@ onMounted(async () => {
 
           <div v-if="filteredHistory.length" class="history-list">
             <article v-for="item in filteredHistory" :key="item.id" class="history-item">
-              <div class="history-icon">{{ item.chart_type === 'line' ? '⌁' : item.chart_type === 'pie' ? '◔' : item.chart_type === 'kpi' ? '#' : '▦' }}</div>
+              <div class="history-icon">{{ item.chart_type === 'line' ? '⌁' : item.chart_type === 'pie' ? '◔' : item.chart_type === 'kpi' ? '#' : item.chart_type === 'scatter' ? '◇' : item.chart_type === 'stacked_bar' ? '▤' : '▦' }}</div>
               <div class="history-main">
                 <h3>{{ item.question }}</h3>
                 <div class="history-meta"><span>{{ item.chart_type?.toUpperCase() || 'UNKNOWN' }}</span><span>{{ item.duration_ms }} ms</span><span>{{ formatDate(item.created_at) }}</span></div>
