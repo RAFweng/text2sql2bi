@@ -22,12 +22,7 @@ const sqlCopied = ref(false)
 const history = ref<Array<{ role: string; content: string }>>([])
 const sidebarCollapsed = ref(false)
 
-const suggestions = [
-  '按月份统计2026年已支付订单的销售额趋势',
-  '各区域客户贡献的销售额分别是多少？',
-  '销售额最高的5个产品是什么？',
-  '不同渠道的订单数量和平均客单价',
-]
+const suggestions = ref<string[]>([])
 
 const chartTypeName = computed(() => ({ kpi: '指标卡', bar: '柱状图', line: '趋势图', pie: '占比图', scatter: '散点图', stacked_bar: '堆叠柱状图', table: '数据表' }[result.value?.chart?.type ?? 'table']))
 const pageHeading = computed(() => ({
@@ -171,6 +166,7 @@ async function copySql() {
 
 onMounted(async () => {
   online.value = (await api.health().catch(() => ({ database: false }))).database
+  suggestions.value = (await api.suggestions().catch(() => ({ suggestions: [] }))).suggestions
   dashboards.value = await api.dashboards().catch(() => [])
   queryHistory.value = await api.history().catch(() => [])
 })

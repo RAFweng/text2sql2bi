@@ -1,18 +1,17 @@
+"""Text2SQL 核心链路：LangGraph 状态机（检索→生成→校验→执行→可视化），带错误重试回边。"""
 import asyncio
 import json
 import selectors
 from typing import Any, TypedDict
 
-from fastapi.encoders import jsonable_encoder
 from langgraph.constants import START, END
 from langgraph.graph import StateGraph
 
 from app.core.config import settings
-from app.core.database import create_query_pool
 from app.core.prompts import sql_generation_prompt
+from app.datasources import get_datasource
 from app.services.chart import generate_chart
 from app.services.llm import invoke_text
-from app.core.pg_types import pg_oid_to_kind
 from app.services.schema_catalog import search_schema
 from app.services.sql_guard import secure_sql
 
@@ -33,6 +32,7 @@ class BIState(TypedDict, total=False):
 
 
 async def retrieve_schema(state: BIState) -> dict:
+    """节点1：向量检索相关表结构，拼成 schema 上下文。"""
     try:
         documents = await search_schema(state['question'])
     except Exception as e:
@@ -51,6 +51,7 @@ async def retrieve_schema(state: BIState) -> dict:
 
 
 async def generate_sql(state: BIState) -> dict:
+    """节点2：调用 LLM 生成只读 SQL（JSON 输出，失败可重试）。"""
     attempt = state.get('attempt', 0) + 1
 
     error_msg = state.get('error', None)
@@ -63,9 +64,18 @@ async def generate_sql(state: BIState) -> dict:
 
     history = "\n".join(history_list)
 
-    prompt = sql_generation_prompt(state.get('schema_context', ''), history, state['question'], error_msg)
+    prompt = sql_generation_prompt(
+        state.get('schema_context', ''),
+        history,
+        state['question'],
+        error_msg,
+        get_datasource().dialect,
+    )
 
-    content = await invoke_text(prompt)
+    try:
+        content = await invoke_text(prompt)
+    except Exception as e:
+        return {"error": f"调用模型失败：{e.__class__.__name__}", "attempt": attempt}
 
     try:
         data = json.loads(content.strip())
@@ -115,9 +125,10 @@ def extract_sql(payload: dict) -> str:
 
 
 async def validate_sql(state: BIState) -> dict:
+    """节点3：sqlglot 校验 SQL 只读性，强制外层 LIMIT。"""
     try:
         sql = state['sql']
-        safe_sql = secure_sql(sql, settings.SQL_MAX_ROWS)
+        safe_sql = secure_sql(sql, settings.SQL_MAX_ROWS, get_datasource().dialect)
         return {
             "sql": safe_sql,
             "error": None,
@@ -129,42 +140,28 @@ async def validate_sql(state: BIState) -> dict:
 
 
 async def execute_sql(state: BIState) -> dict:
+    """节点4：只读执行 SQL，返回列/行/列类型。"""
     try:
-        query_pool = await create_query_pool()
-        async with query_pool.connection() as conn:
-            async with conn.cursor() as cur:
-                await cur.execute("SET TRANSACTION READ ONLY")
-                await cur.execute(f"SET LOCAL statement_timeout = {settings.SQL_TIMEOUT_SECONDS * 1000}")
-                await cur.execute(state['sql'])
-
-                rows = await cur.fetchall()
-
-                columns = [desc.name for desc in cur.description]
-                column_types = {
-                    desc.name: pg_oid_to_kind(desc.type_code)
-                    for desc in cur.description
-                }
-                column_types = {k: v for k, v in column_types.items() if v is not None}
-
-                return {
-                    "columns": columns,
-                    # jsonable_encoder 将 数据中的一些特殊数据类型转换为json 可以序列化 的类型，比如Decimal,DateTime,UUID
-                    "rows": jsonable_encoder([list(row) for row in rows]),
-                    "row_count": len(rows),
-                    "column_types": column_types,
-                    "error": None
-                }
+        result = await get_datasource().execute(state['sql'])
+        return {
+            "columns": result.columns,
+            "rows": result.rows,
+            "row_count": len(result.rows),
+            "column_types": result.column_types,
+            "error": None,
+        }
     except Exception as e:
         return {
             "columns": [],
             "rows": [],
             "row_count": 0,
             "column_types": {},
-            "error": f"执行sql失败，原因是{e}"
+            "error": f"执行sql失败，原因是{e}",
         }
 
 
 async def visualize(state: BIState):
+    """节点5：推荐图表类型并拼 ECharts 配置。"""
     columns = state.get('columns')
     rows = state.get('rows')
 
@@ -206,6 +203,7 @@ def route_after_execute(state: BIState) -> str:
 
 
 def build_graph():
+    """构建 LangGraph 状态机：检索→生成→校验→执行→可视化，带重试回边。"""
     builder = StateGraph(BIState)
     builder.add_node(retrieve_schema)
     builder.add_node(generate_sql)
@@ -268,6 +266,7 @@ if __name__ == '__main__':
 
     try:
         from app.core.config import PROJECT_ROOT
+
         graph_path = PROJECT_ROOT / "graph.png"
         with open(graph_path, "wb") as f:
             f.write(graph_drawable.draw_mermaid_png())

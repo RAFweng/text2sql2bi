@@ -1,3 +1,4 @@
+"""看板接口。"""
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException

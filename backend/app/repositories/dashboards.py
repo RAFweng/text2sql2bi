@@ -1,11 +1,12 @@
+"""看板的数据访问（meta 库 bi_dashboard 表，按 datasource_id 隔离）。"""
 import json
 import uuid
 
-from app.core.database import create_meta_pool
+from app.repositories.database import create_meta_pool
 from app.schemas.schema import DashboardCreate
 
 
-async def list_dashboards() -> list[dict]:
+async def list_dashboards(datasource_id: str) -> list[dict]:
     pool = await create_meta_pool()
     async with pool.connection() as conn:
         async with conn.cursor() as cur:
@@ -13,8 +14,10 @@ async def list_dashboards() -> list[dict]:
                 """
                 SELECT CAST(id AS TEXT) AS id, name, description, definition, created_at, updated_at
                 FROM bi_dashboard
+                WHERE datasource_id = %s
                 ORDER BY updated_at DESC
-                """
+                """,
+                (datasource_id,),
             )
             result = [{
                 "id": row[0],
@@ -28,30 +31,20 @@ async def list_dashboards() -> list[dict]:
         return result
 
 
-async def create_dashboard(body: DashboardCreate) -> dict:
+async def create_dashboard(datasource_id: str, body: DashboardCreate) -> dict:
     dashboard_id = str(uuid.uuid4())
     pool = await create_meta_pool()
     async with pool.connection() as conn:
         async with conn.cursor() as cur:
             await cur.execute(
                 """
-                INSERT INTO bi_dashboard (
-                    id,
-                    name,
-                    description,
-                    definition
-                )
-                VALUES (%s, %s, %s, %s::jsonb)
-                RETURNING
-                    id::text,
-                    name,
-                    description,
-                    definition,
-                    created_at,
-                    updated_at
+                INSERT INTO bi_dashboard (id, datasource_id, name, description, definition)
+                VALUES (%s, %s, %s, %s, %s::jsonb)
+                RETURNING id::text, name, description, definition, created_at, updated_at
                 """,
                 (
                     dashboard_id,
+                    datasource_id,
                     body.name,
                     body.description,
                     json.dumps(body.definition, ensure_ascii=False),
@@ -69,13 +62,13 @@ async def create_dashboard(body: DashboardCreate) -> dict:
     }
 
 
-async def delete_dashboard(dashboard_id: str) -> bool:
+async def delete_dashboard(datasource_id: str, dashboard_id: str) -> bool:
     pool = await create_meta_pool()
     async with pool.connection() as conn:
         async with conn.cursor() as cur:
             await cur.execute(
-                "DELETE FROM bi_dashboard WHERE id = %s::uuid",
-                (dashboard_id,),
+                "DELETE FROM bi_dashboard WHERE id = %s::uuid AND datasource_id = %s",
+                (dashboard_id, datasource_id),
             )
             deleted = cur.rowcount > 0
             await conn.commit()

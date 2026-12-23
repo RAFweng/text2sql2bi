@@ -1,33 +1,37 @@
+"""查询编排：缓存判断 → 状态机执行 → 历史/缓存落库。"""
+import logging
 import time
 
+from app.datasources import get_datasource
 from app.repositories.query_history import save_query_history
 from app.schemas.schema import QueryRequest, QueryResponse
 from app.services.cache import get_cached, set_cached, key_exists
 from app.services.text2sql import compiled_graph
+
+logger = logging.getLogger(__name__)
 
 
 async def run_query(body: QueryRequest) -> QueryResponse:
     started = time.perf_counter()
     question = body.question
 
-    # 是否使用缓存
-    use_cache = not body.force_refresh and not body.history
+    # 是否使用缓存（history 纳入 key，多轮对话也能安全缓存）
+    use_cache = not body.force_refresh
+    datasource_id = get_datasource().id
+    history = [item.model_dump() for item in body.history]
 
-    if use_cache and await key_exists(question):
-        print("本次使用缓存")
-        result = await get_cached(question)
+    if use_cache and await key_exists(datasource_id, question, history):
+        logger.info("本次使用缓存")
+        result = await get_cached(datasource_id, question, history)
+        result["from_cache"] = True
         return QueryResponse(**result)
 
     result_state = await compiled_graph.ainvoke(
         {
             "question": question,
-            "history": [
-                item.model_dump()
-                for item in body.history
-            ],
+            "history": history,
             "attempt": 0
         }
-
     )
 
     error = result_state.get("error")
@@ -66,6 +70,7 @@ async def run_query(body: QueryRequest) -> QueryResponse:
 
     if success:
         await save_query_history(
+            datasource_id=get_datasource().id,
             question=question,
             sql=result_state["sql"],
             duration_ms=duration_ms,
@@ -73,6 +78,6 @@ async def run_query(body: QueryRequest) -> QueryResponse:
         )
 
     if success and use_cache:
-        await set_cached(question, query_response.model_dump())
+        await set_cached(datasource_id, question, history, query_response.model_dump())
 
     return query_response

@@ -14,6 +14,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<{ status: string; database: boolean }>('/health'),
+  suggestions: () => request<{ suggestions: string[] }>('/suggestions'),
   syncSchema: () => request<{ tables: number; collection: string }>('/schema/sync', { method: 'POST' }),
   query: (question: string, history: Array<{ role: string; content: string }>) =>
     request<QueryResponse>('/query', {

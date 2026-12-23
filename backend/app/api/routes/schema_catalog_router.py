@@ -1,3 +1,4 @@
+"""Schema 同步接口：采集表结构写入向量库。"""
 from fastapi import APIRouter, HTTPException
 
 from app.core.config import settings

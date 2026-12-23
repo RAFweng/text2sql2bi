@@ -1,3 +1,4 @@
+"""LLM 调用封装：LangChain 单例 + 文本调用。"""
 from typing import Any
 
 from langchain.chat_models import init_chat_model

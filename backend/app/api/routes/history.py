@@ -1,3 +1,4 @@
+"""查询历史接口。"""
 from fastapi import APIRouter, HTTPException, Query
 
 from app.schemas.schema import QueryHistoryRecord

@@ -1,3 +1,4 @@
+"""外部服务客户端（Qdrant / Redis / Embedding）的单例管理与关闭。"""
 from openai import AsyncOpenAI
 from qdrant_client import AsyncQdrantClient
 from redis.asyncio import Redis

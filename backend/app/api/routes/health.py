@@ -1,7 +1,7 @@
-# 编写一个system下的接口，用于检查数据库连接是否正常，接口的url /health
+"""系统健康检查接口：校验 meta 数据库连接。"""
 from fastapi import APIRouter, HTTPException
 
-from app.core.database import ping_database
+from app.repositories.database import ping_database
 
 router = APIRouter(tags=["system"])
 

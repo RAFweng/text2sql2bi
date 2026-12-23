@@ -1,3 +1,4 @@
+"""查询接口：自然语言 → SQL → 数据 → 图表。"""
 from fastapi import APIRouter
 
 from app.schemas.schema import QueryResponse, QueryRequest

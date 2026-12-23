@@ -1,0 +1,140 @@
+{
+  "text2sql2bi": [
+    "按月份统计2026年已支付订单的销售额趋势",
+    "各区域客户贡献的销售额分别是多少？",
+    "销售额最高的5个产品是什么？",
+    "不同渠道的订单数量和平均客单价"
+  ],
+  "bird_california_schools": [
+    "Among schools with a school-level SAT excellence rate above 0.3, what is the highest ages-5-17 free-meal eligibility rate?",
+    "For locally funded schools whose K-12 minus ages-5-17 enrollment difference exceeds the average such difference among locally funded schools, list each school's directory-listed name and DOC type.",
+    "For the five schools with ownership code 66 and the largest K-12 free-or-reduced-price meal counts, give each school's K-12 eligible meal rate rounded to six decimal places.",
+    "What is the ratio of merged Unified School District schools in Orange County to merged Elementary School District schools?",
+    "What are the mailing street address and name of the school with the seventh-highest recorded average mathematics score?",
+    "How many non-charter schools in Los Angeles County have a K-12 free-meal percentage below 0.18%?",
+    "Which schools served a grade span of Kindergarten to 9th grade in the county of Los Angeles and what is its Percent (%) Eligible FRPM (Ages 5-17)?",
+    "What is the Percent (%) Eligible Free (K-12) in the school administered by an administrator whose first name is Alusine. List the district code of the school.",
+    "List the distinct available administrator email addresses for public intermediate/middle schools in San Bernardino city and county, in a unified school district, opened during 2009 or 2010.",
+    "I'm comparing three high schools in Alameda County and want to focus on the one with the biggest student body. The schools have these CDS codes: 1751010130583, 1612910137588, and 1611760134270. Which of these three schools has the highest enrollment of students aged 5-17? Please give me the 5-digit NCES school identification number for that school. If two or more of them tie for the highest enrollment, give me the NCES identification number of each tied school."
+  ],
+  "bird_card_games": [
+    "List the IDs of borderless card printings for which Card Kingdom lacks a regular-version listing or a foil-version listing.",
+    "Which distinct combinations of card name, artist, and promotional-printing flag occur among the printings tied for the most rulings?",
+    "What percentage of all card printings have a Simplified Chinese translation? Round to two decimals.",
+    "What rules text is printed on Benalish Knight? Return the distinct text as one line.",
+    "Among all Story Spotlight card printings, what percentage have a French translation? Round to two decimals.",
+    "What are the cards belong to duel deck a? List the ID.",
+    "How many distinct white-bordered card printings are banned in at least one play format?",
+    "How many distinct card printings with no recorded power value or a variable power expression have at least one ruling mentioning 'triggered ability'?",
+    "What percentage of cards with format commander and legal status do not have a content warning?",
+    "Among card printings with no recorded power value or a variable power expression, what percentage have a French translation? Round to two decimals."
+  ],
+  "bird_codebase_community": [
+    "What is the display name of the user who last edited the post \"Examples for teaching: Correlation does not mean causation\"?",
+    "Which users made exactly one history entry on at least one post with at least 1,000 views? Return their distinct user IDs.",
+    "What is the difference in percentage points between the 2010 and 2011 shares of all Student badges, taking the 2010 share minus the 2011 share?",
+    "What percentage of posts authored by Community use the R-language tag? Round to two decimals.",
+    "Which post created in 2010 had the most favorites? Return its post ID and its owner's display name.",
+    "Give the view count of the post titled 'Computer game datasets' and the display name of its last editor.",
+    "Give the text and author's display name for the latest ten comments on the post titled 'Analysing wind data with R', newest comment first.",
+    "Among all posts by the user with the highest reputation, what percentage have a score above 50? Round to two decimal places.",
+    "Among comments attached to existing posts with exactly one comment record in the data, how many have a score of zero?",
+    "I'd like to gauge the standing of our United Kingdom contributor community on the site. Can you give me the combined reputation of the users based in the United Kingdom who have posted on the site, as a single total? Please write the country by its full name, \"United Kingdom\", and don't substitute abbreviations. I just need the one number, not a per-user list."
+  ],
+  "bird_debit_card_specializing": [
+    "For each of the SME, LAM, and KAM segments, identify the CZK customer with the lowest total recorded consumption in 2013, breaking a tie by smaller customer ID. What are the differences between those customers' 2013 totals in SME minus LAM, LAM minus KAM, and KAM minus SME order? Round each to two decimals.",
+    "Among EUR-paying customers in the SME, LAM, and KAM segments, which segments had the highest and lowest percentage increase in total consumption from 2012 to 2013? Return each extreme segment and its increase percentage, rounded to two decimal places; include ties.",
+    "For the customer who paid 634.8 on 2012-08-25, what is the relative change in annual consumption from 2012 to 2013, calculated as (2013 total - 2012 total) / 2012 total and rounded to four decimal places?",
+    "How many customers who pay in EUR and had gas consumption in 2012 also had gas consumption in 2013? I just need a single number: the count of such customers. By 2012 and 2013 I mean those calendar years, and gas consumption in any month of the year counts.",
+    "I'm reviewing our 2012 performance and want to see which client segments hold our small-scale customers. For each client segment, can you tell me how many customers had total consumption below 30,000 over the whole of 2012? Please count only customers who used their cards at some point during 2012, and treat 30,000 as a strict limit - someone at exactly 30,000 doesn't count. I just need the client segment and the number of such customers per segment.",
+    "I'm reviewing 2013 uptake and want to know the genuinely active cardholder base in each client segment. For each client segment, how many of that segment's customers consumed any fuel at all during the calendar year 2013? I just need the client segment and the number of customers who consumed fuel in 2013, nothing else.",
+    "I want to gauge how spread out our high-value fuelling activity in the Czech Republic was over the recorded window. How many whole minutes elapsed from the first to the last fuel transaction at gas stations in the Czech Republic with a price over 1000? Please round down to whole minutes.",
+    "I'm preparing a loyalty review of our steadily active customers in 2013. For each currency, I'd like to know how many customers bought fuel in every month from January through November 2013, with both January and November included. Please give me the currency and that customer count. If several currencies tie, list them all – no ranking needed.",
+    "I'm putting together currency-specific pricing proposals and need a sense of typical quarterly fuel consumption. Among customers who have fuel consumption recorded in the second quarter of 2013 (April, May and June 2013), what is the average amount of fuel consumed over the whole quarter by an EUR-paying customer, and the same average for a CZK-paying customer? Please round both averages to two decimal places. By EUR-paying / CZK-paying I mean a customer whose account currency is EUR / CZK.",
+    "I want to see how much our busiest month grew from 2012 to 2013. What was the difference between our peak monthly total consumption in 2013 and our peak monthly total consumption in 2012, in consumption units, rounded to the nearest whole number? By total consumption in a calendar month I mean the consumption of the whole customer base that month, and the peak of a year is the calendar month with the highest total consumption in that year."
+  ],
+  "bird_european_football_2": [
+    "Which away teams are tied for the most away wins in the Scottish Premier League 2009/2010 season?",
+    "List the long name of teams with above-average build-up play passing in 2012.",
+    "List the ten players taller than 180 cm with the highest mean recorded heading accuracy, highest first. Break mean ties by player API ID.",
+    "List the name of leagues in which the average goals by the home team is higher than the away team in the 2009/2010 season.",
+    "Between the tallest and shortest players, who has the higher average finishing attribute across his recorded assessments? Give the player's name.",
+    "What is Abdou Diallo's mean recorded ball-control score minus Aaron Appindangoye's mean recorded ball-control score?",
+    "By what percentage is Ariel Borysiuk's overall rating in his latest attribute record higher than Paulin Puel's latest overall rating? Round to two decimals.",
+    "On what date did Kevin Constant first record his highest crossing score?",
+    "Among players shorter than 180 cm, what percentage have at least one recorded overall rating above 70? Round to two decimal places.",
+    "What is the average height, in centimetres, of the players taller than 180 cm who have appeared in the home team's number-3 lineup slot? This should cover the whole recorded match history with no season or date restriction. 'Taller than 180' means strictly taller than 180 cm. Please round the final average to two decimal places and return just that single value."
+  ],
+  "bird_financial": [
+    "Among female clients living in the district with the lowest average salary, give the account IDs of the oldest client and the difference between the highest and lowest district-average salaries.",
+    "In which district did the female client born on 1976-01-29 open her account?",
+    "Among south Bohemia districts, in the one with the largest population, what percentage of resident clients are male? Round to two decimals.",
+    "For the account associated with the loan dated 1993-07-05, what was the percentage increase in its recorded balance from 1993-03-22 to 1998-12-27?",
+    "For accounts opened from 1995 through 2000 in East Bohemia districts, list each account ID and its statement-issuance frequency.",
+    "For branch districts of accounts with loans still running in debt and recorded unemployment rates in both 1995 and 1996, list each district and the percentage change in its unemployment rate from 1995 to 1996, rounded to two decimal places.",
+    "For each account-disposition type other than OWNER found in districts with average salary above 8000 and at most 9000, give the type and the number of distinct associated accounts.",
+    "For loans dated in 1996 and 1997 across accounts owned by male clients, what was the percentage growth in total loan amount from 1996 to 1997?",
+    "How often does account 3 receive statements, and what is the recorded payment-purpose code for its scheduled payments totaling 3,539?",
+    "We're reviewing our first month of operations. Looking at the districts where we opened at least one account during that first month, which district had the largest population, and how many inhabitants does it have? If several districts tie for the largest population, list all of them with their populations."
+  ],
+  "bird_formula_1": [
+    "By what percentage was Paul di Resta's fastest-lap speed in race 853 higher than in race 854? Use the speed in race 854 as the baseline and round to two decimals.",
+    "What percentage of Lewis Hamilton's recorded race entries from 2010 onward were not victories? Round to two decimals.",
+    "Which driver won the most recorded races? Give their first name, last name, nationality, and highest recorded driver-standings points total.",
+    "In the 1988 Australian Grand Prix, by what percentage was the winner's elapsed time shorter than the last full-distance finisher's? Use the last finisher's time as denominator and round to two decimals.",
+    "What percentage of Japanese-driver race entries from 2007 through 2009 matched their race winner's recorded lap count? Round to two decimals.",
+    "For each year before 1975 with recorded winner times, what was the mean race winner elapsed time in seconds? Round the exact mean to two decimal places; if it is exactly halfway, round away from zero. Order by year.",
+    "From 2000 through 2005, what percentage of race results were by drivers born before 1985 who completed more than 50 laps?",
+    "Which constructor scored most points from Monaco Grand Prix between 1980 and 2010? List the score, name and nationality of this team.",
+    "Who recorded the fastest Q3 qualifying time at Marina Bay Street Circuit in 2008? Give the driver's first and last name.",
+    "Which 20 drivers recorded the shortest single lap times in Formula 1 races? Give their full names, shortest lap first."
+  ],
+  "bird_student_club": [
+    "What was Elijah Allen's mean total expense per event for expenses dated in September or October? Round to two decimals.",
+    "What is the total amount spent on Student Club events in 2019 minus the total spent on events in 2020?",
+    "What note was recorded for the fundraising proceeds received on September 14, 2019?",
+    "What is the ratio of the Advertisement budget for the Yearly Kickoff meeting to that for the October Meeting?",
+    "Which closed events are tied for the highest ratio of total spending to total budget amount?",
+    "List the name of students that have attended more than 7 events.",
+    "Which members incurred at least one expense above the overall average expense cost? Give each member's first name, last name, and phone number as separate fields.",
+    "I'm putting together a review of last fall's activities and want to see how the Women's Soccer game compared to a typical event that semester. Please give me one row with: the number of students who attended the Women's Soccer event, the average number of students who attended events held in fall 2019 rounded to one decimal place, and a verdict of 'more', 'fewer' or 'equal' comparing the Women's Soccer head count to that average. Fall 2019 means events from 1 September 2019 through 30 November 2019 inclusive, and every event that semester counts toward the average even if nobody attended it. The verdict should compare the Women's Soccer head count to the rounded average: above it is 'more', below is 'fewer', exactly equal is 'equal'.",
+    "I'm reviewing our roster against the catalog and want to see how much of the College of Humanities and Social Sciences' coverage our members actually hold, department by department. For each department in that college, give me: the department's name, the majors it offers, the majors held by at least one of our members, and the average members per major it offers, rounded to two decimals. Membership is as currently listed in the member records, and count a department as belonging to the college when any of its majors sits in the college.",
+    "I'm putting together our yearly report and need a breakdown of our 2019 events by event type. For each type of event we held in 2019, please give me: the event type, how many members attended that type's events during 2019, and the total amount budgeted for that type's events in dollars. A few notes: 2019 means the calendar year; the budgeted amount is the planned amount, not what was actually spent. If nothing was budgeted for a type's events, or no member attended them, just show zero. Please list one row per event type, in alphabetical order by event type."
+  ],
+  "bird_superhero": [
+    "Among Marvel Comics superheroes with a known eye colour, rank the eye colours by number of superheroes. Give each colour, its hero count, and its rank, most common first; break display-order ties alphabetically.",
+    "List the superheroes from Marvel Comics who have the super power of 'Super Strength'.",
+    "What percentage of all superheroes have Neutral alignment, and how many of those Neutral superheroes were published by Marvel Comics? Round the percentage to two decimals.",
+    "Between Marvel Comics and DC Comics, which publisher has more superheroes, and by how many?",
+    "Among superheroes from 170 through 190 cm tall whose recorded eye-colour category is unknown, list their names.",
+    "Among all superheroes with recorded height from 150 through 180 cm, what percentage were published by Marvel Comics? Round to two decimals.",
+    "What known full names belong to superheroes tied for the highest strength attribute value?",
+    "List superheroes whose known eye, hair and skin colours are all the same, along with any recorded publisher name.",
+    "Among all female superheroes, what percentage have blue skin? Round to two decimals.",
+    "Among all female superheroes, what percentage were published by Marvel Comics? Round to two decimal places."
+  ],
+  "bird_thrombosis_prediction": [
+    "Among distinct patients with at least one uric-acid result above the sex-specific upper limit, what is the ratio of male to female patients?",
+    "Across laboratory records with PLT > 400 for female patients whose patient profile lists an SLE diagnosis, what is the average ALB value rounded to four decimal places?",
+    "How many distinct patients with a triglyceride result of at least 200 were older than 50 on 2026-10-09?",
+    "List patient IDs, sex, and completed age on 2026-10-09 for patients with at least one laboratory record showing glucose at least 180 and total cholesterol below 250.",
+    "List the IDs and completed ages on 2026-10-09 of patients with at least two laboratory results having hematocrit of 52 or higher.",
+    "Among patients older than 55 on 2026-10-09 who have at least one abnormal PT result, what percentage are female? Round to two decimals.",
+    "How many distinct patients have at least one positive CRP laboratory result and no recorded patient description?",
+    "How many distinct female patients have a normal anti-Scl-70 result and no recorded non-null symptom on any examination?",
+    "Among patients in the thrombosis registry born between 1930 and 1940 inclusive who had laboratory tests, what percentage were inpatients? Please give me just the percentage rounded to two decimal places.",
+    "Among the lab tests with the strongest anti-ribonuclear protein result (i.e., the highest result value), find the highest total bilirubin level and give me that test's total bilirubin level, the date of the lab test, the patient's ID, sex, and birthday. If several of those tests share the highest total bilirubin level, list each of them, one row per test."
+  ],
+  "bird_toxicology": [
+    "Among molecules containing at least one single bond, what is the average number of oxygen atoms per molecule? Include molecules with no oxygen and round to four decimal places.",
+    "Among carcinogenic molecules with at least one single bond, what is the average number of single bonds per molecule?",
+    "Which elements have the fewest atom occurrences across non-carcinogenic molecules? Include all elements tied for the minimum.",
+    "How many distinct iodine atoms and distinct sulfur atoms, respectively, participate in at least one single bond?",
+    "Among carcinogenic molecules, what percentage contain no fluorine atoms? Round to two decimal places.",
+    "What is the most common bond type in molecule TR010, and is that molecule carcinogenic? Return the bond type and YES or NO.",
+    "What are the bonds that have phosphorus and nitrogen as their atom elements?",
+    "List the distinct elements of atoms that do not participate in any bond.",
+    "How many atoms occur in molecules that have at least one triple bond and at least one phosphorus or bromine atom?",
+    "Among all atoms in molecules containing at least one single bond, what percentage are chlorine atoms? Round to four decimal places."
+  ]
+}

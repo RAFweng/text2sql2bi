@@ -1,25 +1,37 @@
+"""FastAPI 应用入口：装配中间件、路由与生命周期。"""
+import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
 from app.core.clients import close_clients
 from app.core.config import get_settings
-from app.core.database import close_pools, create_meta_pool, create_query_pool
+from app.repositories.database import close_pools, create_meta_pool
+from app.datasources import get_datasource
 from app.api.router import api_router
 
+settings = get_settings()
 
-# 这里创建一个 create_app文件，得到app 对象
+logging.basicConfig(
+    level=getattr(logging, settings.LOG_LEVEL, logging.INFO),
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     try:
         await create_meta_pool()
-        await create_query_pool()
+        get_datasource()  # 预热当前 active 数据源（校验配置）
     except Exception as e:
-        print(f"连接池预热失败，将在首次请求时重试：{e}")
+        logger.warning("初始化失败，将在首次请求时重试：%s", e)
     yield  # 是一个分水岭，这个词之前 是app创建前的代码，这个之后是app 销毁之后做的事情
     await close_clients()
     await close_pools()
+    await get_datasource().close()
 
 
 def create_app() -> FastAPI:
@@ -29,7 +41,13 @@ def create_app() -> FastAPI:
         lifespan=lifespan
     )
 
-    settings = get_settings()
+    # ↓ 新增：未捕获异常统一兜底
+    @application.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception):
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"服务器内部错误：{exc.__class__.__name__}"},
+        )
 
     # 实现跨域的代码
     application.add_middleware(

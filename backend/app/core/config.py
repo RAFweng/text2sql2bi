@@ -1,3 +1,4 @@
+"""全局配置：pydantic-settings 读取 .env，暴露 settings 单例与路径常量。"""
 from functools import lru_cache
 from pathlib import Path
 
@@ -17,12 +18,12 @@ class Settings(BaseSettings):
     # ── 基础配置 ──────────────────────────────────────
     APP_ENV: str = "development"
     DEBUG: bool = True
+    LOG_LEVEL: str = "INFO"
     API_PREFIX: str = "/api/v1"
     ALLOWED_ORIGINS: str
 
     # ── 数据库 ────────────────────────────────────────
     POSTGRES_DSN: str
-    QUERY_POSTGRES_DSN: str
 
     # ── SQL 执行参数 ──────────────────────────────────
     SQL_MAX_ROWS: int

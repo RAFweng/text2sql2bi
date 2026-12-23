@@ -1,4 +1,6 @@
+"""图表推荐：LLM 判断图表类型，失败回退启发式规则，最终拼 ECharts 配置。"""
 import json
+import logging
 import re
 from numbers import Number
 from typing import Any
@@ -6,6 +8,8 @@ from typing import Any
 from app.core.config import settings
 from app.core.prompts import chart_recommendation_prompt
 from app.services.llm import invoke_text
+
+logger = logging.getLogger(__name__)
 
 # 支持的图表类型
 CHART_TYPES = {"kpi", "bar", "line", "pie", "scatter", "stacked_bar", "table"}
@@ -506,5 +510,5 @@ async def generate_chart(
         spec["title"] = spec.get("title") or question.rstrip("？?")
         return build_echarts(spec, columns, rows, column_types)
     except Exception as e:
-        print(f"图表推荐失败，回退启发式规则：{e}")
+        logger.warning("图表推荐失败，回退启发式规则：%s", e)
         return chart_spec(question, columns, rows)

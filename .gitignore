@@ -24,7 +24,12 @@ dist/
 
 # 临时文件
 _my_test/
-tmp.txt
+tmp/tmp.txt
 
 # 运行产物
 backend/app/services/graph.png
+
+# tmp
+tmp/
+# minidev 数据库
+minidev/

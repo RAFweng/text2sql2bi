@@ -2,83 +2,32 @@ import asyncio
 import selectors
 import uuid
 
-from collections import defaultdict
+"""Schema 向量检索：表结构写入 Qdrant，按问题召回相关表。"""
 from qdrant_client import models
 
 from app.core.clients import get_qdrant, embed_texts
 from app.core.config import settings
-from app.core.database import create_meta_pool
+from app.datasources import get_datasource
+from app.datasources.base import format_table_ddl
+
+
+def _collection_name() -> str:
+    """schema 向量集合按数据源隔离，切库不串味。"""
+    return f"{settings.QDRANT_COLLECTION}_{get_datasource().id}"
 
 
 async def _schema_documents() -> list[dict]:
-    pool = await create_meta_pool()
-    async with pool.connection() as conn:
-        async with conn.cursor() as cur:
-            await cur.execute("""
-                              SELECT c.table_name,
-                                     c.column_name,
-                                     c.data_type,
-                                     c.is_nullable,
-                                     tc.constraint_type,
-                                     kcu2.table_name  AS foreign_table,
-                                     kcu2.column_name AS foreign_column
-                              FROM information_schema.columns c
-                                       LEFT JOIN information_schema.key_column_usage kcu
-                                                 ON c.table_schema = kcu.table_schema
-                                                     AND c.table_name = kcu.table_name
-                                                     AND c.column_name = kcu.column_name
-                                       LEFT JOIN information_schema.table_constraints tc
-                                                 ON kcu.constraint_name = tc.constraint_name
-                                                     AND kcu.table_schema = tc.table_schema
-                                       LEFT JOIN information_schema.referential_constraints rc
-                                                 ON tc.constraint_name = rc.constraint_name
-                                                     AND tc.constraint_schema = rc.constraint_schema
-                                       LEFT JOIN information_schema.key_column_usage kcu2
-                                                 ON rc.unique_constraint_name = kcu2.constraint_name
-                                                     AND rc.unique_constraint_schema = kcu2.constraint_schema
-                              WHERE c.table_schema = 'public'
-                                AND c.table_name NOT LIKE 'bi_%'
-                              ORDER BY c.table_name, c.ordinal_position
-                              """)
-            rows = await cur.fetchall()
-            grouped = defaultdict(list)
-            for item in rows:
-                grouped[item[0]].append(item)
-
-            documents = []
-            for table_name, columns in grouped.items():
-                lines = [f"TABLE {table_name}"]
-                for (_,
-                     column,
-                     data_type,
-                     nullable,
-                     constraint,
-                     foreign_table,
-                     foreign_column) in columns:
-                    flags = []
-                    if constraint == "PRIMARY KEY":
-                        flags.append("PRIMARY KEY")
-
-                    if constraint == "FOREIGN KEY" and foreign_table:
-                        flags.append(f"REFERENCES {foreign_table}({foreign_column})")
-
-                    if nullable == "NO":
-                        flags.append("NOT NULL")
-
-                    suffix = " " + " ".join(flags) if flags else ""
-                    lines.append(f"- {column} {data_type}{suffix}")
-                content = "\n".join(lines)
-                documents.append({
-                    "table_name": table_name,
-                    "content": content
-                })
-    return documents
+    tables = await get_datasource().get_table_schemas()
+    return [
+        {"table_name": t.name, "content": format_table_ddl(t)}
+        for t in tables
+    ]
 
 
 async def ensure_collection():
     qdrant_client = get_qdrant()
 
-    COLLECTION_NAME = settings.QDRANT_COLLECTION
+    COLLECTION_NAME = _collection_name()
     exists = await qdrant_client.collection_exists(collection_name=COLLECTION_NAME)
     if not exists:
         await qdrant_client.create_collection(
@@ -97,7 +46,7 @@ async def _existing_table_points() -> dict[str, dict]:
     offset = None
     while True:
         records, offset = await qdrant_client.scroll(
-            collection_name=settings.QDRANT_COLLECTION,
+            collection_name=_collection_name(),
             limit=100,
             offset=offset,
             with_payload=True,
@@ -125,7 +74,7 @@ async def sync_schema() -> int:
     stale_ids = [v["id"] for name, v in existing.items() if name not in db_tables]
     if stale_ids:
         await qdrant_client.delete(
-            collection_name=settings.QDRANT_COLLECTION,
+            collection_name=_collection_name(),
             points_selector=models.PointIdsList(points=stale_ids),
         )
 
@@ -145,7 +94,7 @@ async def sync_schema() -> int:
             for doc, vector in zip(to_upsert, vectors, strict=True)
         ]
         await qdrant_client.upsert(
-            collection_name=settings.QDRANT_COLLECTION,
+            collection_name=_collection_name(),
             points=points,
             wait=True,
         )
@@ -159,7 +108,7 @@ async def search_schema(query_text: str, top_k: int = 6):
     query_vector = (await embed_texts([query_text]))[0]
 
     result = await get_qdrant().query_points(
-        collection_name=settings.QDRANT_COLLECTION,
+        collection_name=_collection_name(),
         query=query_vector,
         limit=top_k,
         with_payload=True,

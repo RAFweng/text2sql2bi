@@ -1,3 +1,4 @@
+"""Pydantic 请求/响应模型。"""
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -41,6 +42,7 @@ class QueryResponse(BaseModel):
     duration_ms: int = Field(default=0)
     error: str | None = None
     chart: ChartSpec | None = None
+    from_cache: bool = False
 
 
 class QueryHistoryRecord(BaseModel):
@@ -65,3 +67,7 @@ class Dashboard(BaseModel):
     definition: dict[str, Any]
     created_at: str
     updated_at: str
+
+
+class SuggestionsResponse(BaseModel):
+    suggestions: list[str]
