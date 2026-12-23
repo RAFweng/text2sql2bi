@@ -8,7 +8,7 @@ from qdrant_client import models
 from app.core.clients import get_qdrant, embed_texts
 from app.core.config import settings
 from app.datasources import get_datasource
-from app.datasources.base import format_table_ddl
+from app.datasources.base import format_table_ddl_safe
 
 
 def _collection_name() -> str:
@@ -19,7 +19,7 @@ def _collection_name() -> str:
 async def _schema_documents() -> list[dict]:
     tables = await get_datasource().get_table_schemas()
     return [
-        {"table_name": t.name, "content": format_table_ddl(t)}
+        {"table_name": t.name, "content": format_table_ddl_safe(t)}
         for t in tables
     ]
 

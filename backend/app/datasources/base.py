@@ -42,16 +42,16 @@ class QueryResult:
     column_types: dict[str, str]         # 列名 -> number/date/text
 
 
-def _comment_text(col: ColumnSchema) -> str | None:
+def _comment_text(col: ColumnSchema, include_examples: bool = True) -> str | None:
     parts = []
     if col.comment:
         parts.append(col.comment)
-    if col.example:
+    if include_examples and col.example:
         parts.append("example: " + str(col.example))
     return "; ".join(parts) if parts else None
 
 
-def format_table_ddl(table: TableSchema) -> str:
+def format_table_ddl(table: TableSchema, include_examples: bool = True) -> str:
     """把表结构渲染成 CREATE TABLE DDL 文本（用于向量化 / 喂给模型）。
 
     格式参考 BIRD：原生类型 + 内联主键/NOT NULL + 独立外键声明 + 可选列注释。
@@ -65,7 +65,7 @@ def format_table_ddl(table: TableSchema) -> str:
         elif not col.nullable:
             tokens.append("NOT NULL")
         definition = "    " + " ".join(tokens)
-        elems.append((definition, _comment_text(col)))
+        elems.append((definition, _comment_text(col, include_examples)))
 
     for fk in table.foreign_keys:
         definition = (
@@ -81,6 +81,17 @@ def format_table_ddl(table: TableSchema) -> str:
 
     body = "\n".join(lines)
     return f'CREATE TABLE "{table.name}" (\n{body}\n);'
+
+
+MAX_DDL_LEN = 8000   # 超过此长度去掉示例值，避免超 embedding 模型输入限制
+
+
+def format_table_ddl_safe(table: TableSchema, max_len: int = MAX_DDL_LEN) -> str:
+    """生成 DDL；超长时去掉示例值降级，保证可被 embedding 模型接受。"""
+    content = format_table_ddl(table)
+    if len(content) <= max_len:
+        return content
+    return format_table_ddl(table, include_examples=False)
 
 
 class DataSource(Protocol):
