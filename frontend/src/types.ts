@@ -37,3 +37,37 @@ export interface QueryHistoryRecord {
   duration_ms: number
   created_at: string
 }
+
+export interface EvalDifficultyStat {
+  count: number
+  correct: number
+}
+
+export interface EvalRunSummary {
+  run_id: string
+  mode: 'baseline' | 'ours'
+  created_at: string
+  model: string
+  summary: {
+    total: number
+    correct: number
+    difficulty: Record<string, EvalDifficultyStat>
+  }
+}
+
+export interface EvalResult {
+  question_id: number
+  db_id: string
+  difficulty: string
+  question: string
+  pred_sql: string | null
+  gold_sql: string
+  pred_res: unknown[][] | null
+  gold_res: unknown[][] | null
+  correct: boolean
+  error: string | null
+}
+
+export interface EvalRunDetail extends EvalRunSummary {
+  results: EvalResult[]
+}

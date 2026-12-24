@@ -3,13 +3,14 @@ import { computed, onMounted, ref } from 'vue'
 import { format } from 'sql-formatter'
 import { api } from './api'
 import ChartView from './components/ChartView.vue'
+import EvalView from './components/EvalView.vue'
 import type { Dashboard, QueryHistoryRecord, QueryResponse } from './types'
 
 const question = ref('')
 const loading = ref(false)
 const syncing = ref(false)
 const online = ref(false)
-const activePage = ref<'analysis' | 'dashboards' | 'history'>('analysis')
+const activePage = ref<'analysis' | 'dashboards' | 'history' | 'eval'>('analysis')
 const result = ref<QueryResponse | null>(null)
 const dashboards = ref<Dashboard[]>([])
 const queryHistory = ref<QueryHistoryRecord[]>([])
@@ -29,6 +30,7 @@ const pageHeading = computed(() => ({
   analysis: ['数据工作台 / 对话分析', '让数据直接回答问题'],
   dashboards: ['数据工作台 / 数据看板', '沉淀你的关键业务洞察'],
   history: ['数据工作台 / 查询历史', '回顾每一次数据探索'],
+  eval: ['数据工作台 / 评估', '查看 BIRD 评测记录'],
 }[activePage.value]))
 const filteredHistory = computed(() => {
   const keyword = historySearch.value.trim().toLowerCase()
@@ -75,7 +77,7 @@ function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
 
-async function showPage(page: 'analysis' | 'dashboards' | 'history') {
+async function showPage(page: 'analysis' | 'dashboards' | 'history' | 'eval') {
   activePage.value = page
   error.value = ''
   if (page === 'dashboards') dashboards.value = await api.dashboards().catch(() => [])
@@ -218,6 +220,13 @@ onMounted(async () => {
             <path d="M12 7v5l3 2" />
           </svg>
           <span>查询历史</span>
+        </button>
+        <button :class="['nav-item', { active: activePage === 'eval' }]" @click="showPage('eval')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18" />
+            <path d="M8 17v-3l4-4 4 4v3" />
+          </svg>
+          <span>评估</span>
         </button>
 
         <p class="nav-label">已保存看板</p>
@@ -366,7 +375,7 @@ onMounted(async () => {
           </section>
         </template>
 
-        <template v-else>
+        <template v-else-if="activePage === 'history'">
           <div class="page-title-row history-title-row">
             <div><p class="eyebrow">最近查询</p><h2>查询历史</h2><p>查看生成过的 SQL，或从历史问题重新发起分析。</p></div>
             <label class="history-search">
@@ -397,6 +406,10 @@ onMounted(async () => {
             <h2>{{ historySearch ? '没有匹配的查询' : '暂无查询历史' }}</h2>
             <p>{{ historySearch ? '换一个关键词试试。' : '成功执行的自然语言查询会自动保存在这里。' }}</p>
           </section>
+        </template>
+
+        <template v-else>
+          <EvalView />
         </template>
       </section>
     </main>

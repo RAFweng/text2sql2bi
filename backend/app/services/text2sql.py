@@ -54,59 +54,19 @@ async def generate_sql(state: BIState) -> dict:
     """节点2：调用 LLM 生成只读 SQL（JSON 输出，失败可重试）。"""
     attempt = state.get('attempt', 0) + 1
 
-    error_msg = state.get('error', None)
-
     history_msgs = state.get('history', [])[-6:]
-    history_list = []
-    for item in history_msgs:
-        history_str = f"{item['role']}: {item['content']}"
-        history_list.append(history_str)
+    history = "\n".join(f"{item['role']}: {item['content']}" for item in history_msgs)
 
-    history = "\n".join(history_list)
-
-    prompt = sql_generation_prompt(
+    sql, error = await generate_sql_text(
         state.get('schema_context', ''),
-        history,
         state['question'],
-        error_msg,
+        history,
+        state.get('error', None),
         get_datasource().dialect,
     )
-
-    try:
-        content = await invoke_text(prompt)
-    except Exception as e:
-        return {"error": f"调用模型失败：{e.__class__.__name__}", "attempt": attempt}
-
-    try:
-        data = json.loads(content.strip())
-    except json.JSONDecodeError:
-        return {"error": "SQL 生成失败：模型没有返回合法JSON", "attempt": attempt}
-
-    if not isinstance(data, dict):
-        return {"error": "SQL 生成失败：模型返回结果必须是JSON对象", "attempt": attempt}
-
-    # 模型明确说答不了：直接把 error 和 attempt 交回状态，走正常结束
-    if data.get("error"):
-        return {
-            "error": f"当前数据源无法回答该问题：{str(data['error']).strip()}",
-            "attempt": attempt,
-        }
-
-    try:
-        sql = extract_sql(data)
-    except Exception as e:
-        return {"error": f"SQL 生成失败：{e}", "attempt": attempt, }
-
-    if not sql:
-        return {
-            "error": "模型没有返回SQL",
-            "attempt": attempt,
-        }
-    return {
-        "sql": sql,
-        "error": None,
-        "attempt": attempt,
-    }
+    if error:
+        return {"error": error, "attempt": attempt}
+    return {"sql": sql, "error": None, "attempt": attempt}
 
 
 def extract_sql(payload: dict) -> str:
@@ -122,6 +82,40 @@ def extract_sql(payload: dict) -> str:
         )
 
     return sql
+
+
+async def generate_sql_text(
+        schema_context: str,
+        question: str,
+        history: str = "无",
+        error_msg: str | None = None,
+        dialect: str = "postgres",
+) -> tuple[str | None, str | None]:
+    """生成 SQL 文本的核心逻辑（生产节点与评估复用）。
+
+    返回 (sql, error)：成功时 sql 非空、error 为 None；失败时反之。
+    """
+    prompt = sql_generation_prompt(schema_context, history, question, error_msg, dialect)
+    try:
+        content = await invoke_text(prompt)
+    except Exception as e:
+        return None, f"调用模型失败：{e.__class__.__name__}"
+
+    try:
+        data = json.loads(content.strip())
+    except json.JSONDecodeError:
+        return None, "SQL 生成失败：模型没有返回合法JSON"
+    if not isinstance(data, dict):
+        return None, "SQL 生成失败：模型返回结果必须是JSON对象"
+    if data.get("error"):
+        return None, f"当前数据源无法回答该问题：{str(data['error']).strip()}"
+    try:
+        sql = extract_sql(data)
+    except Exception as e:
+        return None, f"SQL 生成失败：{e}"
+    if not sql:
+        return None, "模型没有返回SQL"
+    return sql, None
 
 
 async def validate_sql(state: BIState) -> dict:

@@ -1,4 +1,4 @@
-import type { Dashboard, QueryHistoryRecord, QueryResponse } from './types'
+import type { Dashboard, EvalRunDetail, EvalRunSummary, QueryHistoryRecord, QueryResponse } from './types'
 
 const API = '/api/v1'
 
@@ -30,4 +30,6 @@ export const api = {
   deleteDashboard: (id: string) => request<void>(`/dashboards/${id}`, { method: 'DELETE' }),
   history: () => request<QueryHistoryRecord[]>('/history'),
   deleteHistory: (id: number) => request<void>(`/history/${id}`, { method: 'DELETE' }),
+  listRuns: () => request<EvalRunSummary[]>('/eval/runs'),
+  getRun: (runId: string) => request<EvalRunDetail>(`/eval/runs/${runId}`),
 }

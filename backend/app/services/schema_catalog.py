@@ -102,13 +102,12 @@ async def sync_schema() -> int:
     return len(db_tables)
 
 
-async def search_schema(query_text: str, top_k: int = 6):
-    await ensure_collection()
-
+async def search_schema_for(datasource_id: str, query_text: str, top_k: int = 10):
+    """在指定数据源的 collection 里检索相关表（供生产与评估复用）。"""
     query_vector = (await embed_texts([query_text]))[0]
 
     result = await get_qdrant().query_points(
-        collection_name=_collection_name(),
+        collection_name=f"{settings.QDRANT_COLLECTION}_{datasource_id}",
         query=query_vector,
         limit=top_k,
         with_payload=True,
@@ -117,11 +116,16 @@ async def search_schema(query_text: str, top_k: int = 6):
 
     results = []
     for item in result.points:
-        d = {}  # 创建一个新字典
-        d.update(item.payload)  # 把 payload 里所有 key-value 拷进去
-        d["score"] = item.score  # 再加上 score
+        d = dict(item.payload)
+        d["score"] = item.score
         results.append(d)
     return results
+
+
+async def search_schema(query_text: str, top_k: int = 10):
+    """检索当前 active 数据源的相关表。"""
+    await ensure_collection()
+    return await search_schema_for(get_datasource().id, query_text, top_k)
 
 
 if __name__ == '__main__':

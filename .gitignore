@@ -33,3 +33,4 @@ backend/app/services/graph.png
 tmp/
 # minidev 数据库
 minidev/
+backend/app/eval/runs/
