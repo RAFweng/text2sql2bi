@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     LLM_MODEL: str
     LLM_MODEL_PROVIDER: str
     LLM_TIMEOUT_SECONDS: int
+    LLM_MAX_RETRIES: int
 
     # ── 图表推荐 ──────────────────────────────────────
     CHART_SAMPLE_ROWS: int = 10

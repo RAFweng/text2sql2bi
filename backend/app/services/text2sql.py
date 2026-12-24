@@ -1,6 +1,7 @@
 """Text2SQL 核心链路：LangGraph 状态机（检索→生成→校验→执行→可视化），带错误重试回边。"""
 import asyncio
 import json
+import logging
 import selectors
 from typing import Any, TypedDict
 
@@ -14,6 +15,8 @@ from app.services.chart import generate_chart
 from app.services.llm import invoke_text
 from app.services.schema_catalog import search_schema
 from app.services.sql_guard import secure_sql
+
+logger = logging.getLogger(__name__)
 
 
 class BIState(TypedDict, total=False):
@@ -99,6 +102,7 @@ async def generate_sql_text(
     try:
         content = await invoke_text(prompt)
     except Exception as e:
+        logger.warning("LLM 调用失败：%s: %s", e.__class__.__name__, e)
         return None, f"调用模型失败：{e.__class__.__name__}"
 
     try:

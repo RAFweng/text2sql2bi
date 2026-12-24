@@ -14,16 +14,34 @@ from app.core.config import PROJECT_ROOT
 
 RUNS_DIR = PROJECT_ROOT / "backend" / "app" / "eval" / "runs"
 
+GRADED_STATUSES = ("correct", "wrong", "exec_failed", "gen_failed")
+
+
+def _is_graded(r: dict) -> bool:
+    """该题是否进准确率分母。
+
+    gold_failed（gold SQL 本身跑不通）不计入；没有 status 字段的旧记录退回 correct is not None。
+    """
+    status = r.get("status")
+    if status is None:
+        return r.get("correct") is not None
+    return status in GRADED_STATUSES
+
 
 def summarize(results: list[dict]) -> dict:
-    """从每题结果算汇总（correct is None 的题不进分母）。"""
-    graded = [r for r in results if r.get("correct") is not None]
+    """从每题结果算汇总。
+
+    分母口径与 BIRD 官方 evaluation_ex.py 一致：
+      - gold 跑不通（gold_failed）的题剔除，不进分母；
+      - 预测 SQL 执行失败（exec_failed）/ 生成失败（gen_failed）算答错，进分母。
+    """
+    graded = [r for r in results if _is_graded(r)]
     by_diff: dict[str, list] = defaultdict(list)
     for r in graded:
         by_diff[r["difficulty"]].append(r)
 
     def stat(rs):
-        return {"count": len(rs), "correct": sum(1 for r in rs if r["correct"])}
+        return {"count": len(rs), "correct": sum(1 for r in rs if r.get("correct") is True)}
 
     breakdown: dict[str, int] = defaultdict(int)
     for r in results:
@@ -31,7 +49,7 @@ def summarize(results: list[dict]) -> dict:
 
     return {
         "total": len(graded),
-        "correct": sum(1 for r in graded if r["correct"]),
+        "correct": sum(1 for r in graded if r.get("correct") is True),
         "excluded": len(results) - len(graded),
         "status_breakdown": dict(breakdown),
         "difficulty": {d: stat(by_diff[d]) for d in ("simple", "moderate", "challenging")
@@ -43,15 +61,17 @@ def _read_jsonl(run_id: str) -> list[dict]:
     path = RUNS_DIR / f"{run_id}.jsonl"
     if not path.exists():
         return []
-    results = []
+    # 同一 question_id 保留最后一行（最新结果），续跑重跑失败题后避免旧行重复计数
+    latest: dict[int, dict] = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         try:
-            results.append(json.loads(line))
+            r = json.loads(line)
         except Exception:
             continue
-    results.sort(key=lambda r: r["question_id"])
+        latest[r["question_id"]] = r
+    results = sorted(latest.values(), key=lambda r: r["question_id"])
     return results
 
 

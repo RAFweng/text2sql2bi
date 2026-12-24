@@ -20,7 +20,11 @@ def get_llm():
         model_provider=settings.LLM_MODEL_PROVIDER,
         api_key=settings.LLM_API_KEY,
         base_url=settings.LLM_BASE_URL,
-        temperature=0
+        temperature=0,
+        # 单次请求超时（秒），避免请求挂起长期占用并发槽位
+        timeout=settings.LLM_TIMEOUT_SECONDS,
+        # 关闭 SDK 内部静默重试，重试统一交给调用方（评估 call_with_retry / 生产 LangGraph 回边）
+        max_retries=settings.LLM_MAX_RETRIES,
     )
 
     return _llm

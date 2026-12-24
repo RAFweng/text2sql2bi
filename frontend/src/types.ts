@@ -64,7 +64,8 @@ export interface EvalResult {
   gold_sql: string
   pred_res: unknown[][] | null
   gold_res: unknown[][] | null
-  correct: boolean
+  correct: boolean | null      // 可空：exec_failed / gen_failed / gold_failed 时为 null
+  status?: string | null       // correct | wrong | exec_failed | gen_failed | gold_failed
   error: string | null
 }
 

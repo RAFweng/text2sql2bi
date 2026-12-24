@@ -6,8 +6,11 @@
 EX 口径与官方 evaluation_ex.py 一致：预测 SQL 与 gold SQL 的结果集 set 相等（float round 6 位容差），分难度统计。
 
 运行按 run_id 分轮：同一 run_id 多次运行会续跑（补完剩余题），不同 run_id 是不同轮次。
-进行中的结果存 runs/{run_id}.jsonl（账本+详情合一，每行完整结果、实时落盘）；
-跑完自动转成 runs/{run_id}.json 快照（供 /eval 页面分轮展示），并删除 jsonl。
+结果存 runs/{run_id}.jsonl（账本+详情合一，每行完整结果、实时落盘），
+/eval 页面与汇总统计都直接读它。
+
+运行日志：每题完成打印耗时与状态；运行中每 15 秒打印一次心跳，
+列出仍在运行的题目及其当前阶段（检索 / 等待 LLM / 执行 SQL）和已等待秒数，便于判断卡在哪。
 
 用法（在 backend/ 下）：
   python -m app.eval.run_full_eval ours --run-id round1 [题数]   # 新开一轮
@@ -19,12 +22,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import random
 import re
 import selectors
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -38,7 +43,39 @@ DATA_DIR = PROJECT_ROOT / "tmp" / "bird" / "minidev" / "minidev" / "dev_database
 QUESTIONS_FILE = PROJECT_ROOT / "tmp" / "bird" / "baseline_inference" / "mini_dev_sqlite.jsonl"
 EVAL_DIR = PROJECT_ROOT / "backend" / "app" / "eval"
 RUNS_DIR = EVAL_DIR / "runs"
-CONCURRENCY = 5
+CONCURRENCY = 20
+
+HEARTBEAT_INTERVAL = 15
+# 单条 SQL 结果集行数上限：超过视为异常（通常是预测 SQL 写错产生笛卡尔积）。
+# sqlite 游标惰性求值，fetchmany(上限+1) 只计算前 N 行，超限立刻返回，不会像 fetchall 那样卡死。
+MAX_RESULT_ROWS = 50000
+# 单条 SQL 执行超时（秒）：card_games 等大表上，烂预测 SQL 可能做低效 join/聚合/排序，
+# 引擎要扫描几千万甚至更多中间结果，仅靠行数上限拦不住，需用 set_progress_handler 强制中断。
+SQL_EXEC_TIMEOUT = 30
+
+# 运行中题目状态：question_id -> {db_id, stage, since}，心跳据此打印当前卡在哪个阶段
+_INFLIGHT: dict[int, dict] = {}
+
+
+def _mark_stage(qid: int, stage: str) -> None:
+    entry = _INFLIGHT.get(qid)
+    if entry is not None:
+        entry.update(stage=stage, since=time.monotonic())
+
+
+async def _heartbeat() -> None:
+    """定时打印仍在运行的题目：当前阶段 + 该阶段已等待时长。"""
+    while True:
+        await asyncio.sleep(HEARTBEAT_INTERVAL)
+        if not _INFLIGHT:
+            continue
+        now = time.monotonic()
+        parts = [
+            f"q{qid} {e['db_id']} {e['stage']} 已等待 {now - e['since']:.0f}s"
+            for qid, e in sorted(_INFLIGHT.items())
+        ]
+        print(f"[心跳 {datetime.now().strftime('%H:%M:%S')}] 运行中 {len(parts)} 题: "
+              + " | ".join(parts), flush=True)
 
 
 def open_db(db_id: str) -> sqlite3.Connection:
@@ -58,8 +95,9 @@ def extract_sql(text: str) -> str:
 
 
 # ── 瞬时错误重试 ────────────────────────────────────────────────
-MAX_ATTEMPTS = 3
-RETRY_BASE_DELAY = 1.5
+MAX_ATTEMPTS = 5
+RETRY_BASE_DELAY = 2.0
+RATE_LIMIT_BASE_DELAY = 20.0  # 限流（429）需要等较久，用更长退避
 
 _TRANSIENT_NAMES = {
     "APIConnectionError", "APITimeoutError", "RateLimitError",
@@ -91,16 +129,48 @@ async def call_with_retry(label: str, fn, *args, **kwargs):
         except Exception as e:
             if not is_transient(e) or attempt == MAX_ATTEMPTS:
                 raise
-            delay = RETRY_BASE_DELAY * (2 ** (attempt - 1)) * random.uniform(0.5, 1.5)
-            print(f"    ↻ {label} 第 {attempt} 次失败（{e.__class__.__name__}），"
-                  f"{delay:.1f}s 后重试", flush=True)
+            name = e.__class__.__name__
+            # 限流（OpenAIRateLimitError / GenFailed("调用模型失败：...RateLimit...")）退避要更长，
+            # 否则重试窗口内仍被限流白等；超时/连接错误用较短退避。
+            is_rate = "RateLimit" in name or "ratelimit" in str(e).lower()
+            base = RATE_LIMIT_BASE_DELAY if is_rate else RETRY_BASE_DELAY
+            delay = base * (2 ** (attempt - 1)) * random.uniform(0.8, 1.2)
+            print(f"    ↻ {label} 第 {attempt} 次失败（{name}），{delay:.0f}s 后重试", flush=True)
             await asyncio.sleep(delay)
 
 
+class ResultTooLarge(Exception):
+    """结果集超过上限（通常意味着 SQL 写错产生笛卡尔积）。"""
+
+
+class QueryTimeout(Exception):
+    """SQL 执行超过 SQL_EXEC_TIMEOUT 被强制中断。"""
+
+
 def execute(db_id: str, sql: str) -> list[tuple] | None:
+    """执行 SQL 并取回结果集；超过 MAX_RESULT_ROWS 行抛 ResultTooLarge。
+
+    这是同步阻塞调用，调用方需用 asyncio.to_thread 包裹，避免阻塞事件循环。
+    另设 SQL_EXEC_TIMEOUT：通过 set_progress_handler 在查询执行超时后强制中断，
+    用于拦住对 card_games 等大表做低效 join/聚合/排序的烂预测 SQL（gold SQL 通常 <1s）。
+    """
     conn = open_db(db_id)
+    deadline = time.monotonic() + SQL_EXEC_TIMEOUT
+
+    def _interrupt() -> int:
+        return 1 if time.monotonic() > deadline else 0
+
+    conn.set_progress_handler(_interrupt, 1000)
     try:
-        return conn.execute(sql.strip().rstrip(";")).fetchall()
+        cur = conn.execute(sql.strip().rstrip(";"))
+        rows = cur.fetchmany(MAX_RESULT_ROWS + 1)
+        if len(rows) > MAX_RESULT_ROWS:
+            raise ResultTooLarge(f"结果集超过 {MAX_RESULT_ROWS} 行")
+        return rows
+    except sqlite3.OperationalError as e:
+        if "interrupted" in str(e).lower():
+            raise QueryTimeout(f"SQL 执行超时（>{SQL_EXEC_TIMEOUT}s）") from e
+        raise
     finally:
         conn.close()
 
@@ -119,12 +189,15 @@ def calculate_ex(pred: list[tuple] | None, gold: list[tuple] | None) -> bool:
     return pred_norm == gold_norm
 
 
-async def generate_pred(q: dict, mode: str) -> str:
+async def generate_pred(q: dict, mode: str, on_stage=None) -> str:
     qid = q["question_id"]
+    stage = on_stage or (lambda _stage: None)
     if mode == "baseline":
+        stage(f"等待 LLM 返回 (超时 {settings.LLM_TIMEOUT_SECONDS}s)")
         text = await call_with_retry(f"q{qid} llm", invoke_text, q["prompt"])
         return extract_sql(text or "")
     if mode == "ours":
+        stage("检索 schema (embedding + Qdrant)")
         docs = await call_with_retry(f"q{qid} retrieve", search_schema_for,
                                      f"bird_{q['db_id']}", q["question"])
         if not docs:
@@ -133,6 +206,8 @@ async def generate_pred(q: dict, mode: str) -> str:
         question_text = q["question"]
         if q.get("evidence"):
             question_text += f"\n\n补充说明：{q['evidence']}"
+
+        stage(f"等待 LLM 返回 (超时 {settings.LLM_TIMEOUT_SECONDS}s)")
 
         async def _gen():
             sql, error = await generate_sql_text(schema_context, question_text, dialect="sqlite")
@@ -153,20 +228,37 @@ def _run_jsonl(run_id: str) -> Path:
     return RUNS_DIR / f"{run_id}.jsonl"
 
 
-def _load_done_ids(run_id: str) -> set[int]:
-    """读进行中的 jsonl，返回已完成的 question_id（续跑时跳过）。"""
+def _latest_records(run_id: str) -> dict[int, dict]:
+    """读 jsonl，同一 question_id 保留最后一行（最新结果），用于去重。
+
+    续跑重跑失败题时，同一题会先有旧失败行、后有新行，这里按写盘顺序
+    后写覆盖先写，保证汇总/详情只保留每题最新状态。
+    """
     path = _run_jsonl(run_id)
+    records: dict[int, dict] = {}
     if not path.exists():
-        return set()
-    ids = set()
+        return records
     for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         try:
-            ids.add(json.loads(line)["question_id"])
-        except Exception:
-            continue
-    return ids
+            r = json.loads(line)
+        except json.JSONDecodeError:
+            continue  # 进程被强杀时末尾可能留下半行，跳过
+        records[r["question_id"]] = r
+    return records
+
+
+def _load_done_ids(run_id: str) -> set[int]:
+    """返回「已完成」的 question_id（续跑时跳过）。
+
+    只有 status 为 correct/wrong（已成功判分）的题才算完成；
+    gen_failed / exec_failed / gold_failed 的题下次续跑会重跑。
+    """
+    return {
+        qid for qid, r in _latest_records(run_id).items()
+        if r.get("status") in ("correct", "wrong")
+    }
 
 
 def _append_result(run_id: str, mode: str, r: dict) -> None:
@@ -182,12 +274,8 @@ def _append_result(run_id: str, mode: str, r: dict) -> None:
 
 
 def _read_run(run_id: str) -> list[dict]:
-    """读当前 run 的完整结果（按 question_id 排序）。"""
-    path = _run_jsonl(run_id)
-    if not path.exists():
-        return []
-    results = [json.loads(l) for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
-    results.sort(key=lambda r: r["question_id"])
+    """读当前 run 的完整结果（同一题保留最新，按 question_id 排序）。"""
+    results = sorted(_latest_records(run_id).values(), key=lambda r: r["question_id"])
     return results
 
 
@@ -198,16 +286,20 @@ async def eval_one(q: dict, mode: str, sem: asyncio.Semaphore) -> dict:
                 "question": q["question"], "gold_sql": gold_sql,
                 "pred_sql": None, "pred_res": None, "gold_res": None,
                 "correct": None, "status": "ok", "error": None}
+        _INFLIGHT[qid] = {"db_id": db_id, "stage": "执行 gold SQL", "since": time.monotonic()}
+
+        def on_stage(stage: str) -> None:
+            _mark_stage(qid, stage)
 
         try:
-            gold_res = execute(db_id, gold_sql)
+            gold_res = await asyncio.to_thread(execute, db_id, gold_sql)
         except Exception as e:
             base.update(status="gold_failed", error=f"gold 执行失败：{e.__class__.__name__}: {e}")
             return base
         base["gold_res"] = [list(r) for r in gold_res]
 
         try:
-            base["pred_sql"] = await generate_pred(q, mode)
+            base["pred_sql"] = await generate_pred(q, mode, on_stage)
         except GenFailed as e:
             base.update(status="gen_failed", error=f"生成失败：{e}")
             return base
@@ -217,8 +309,9 @@ async def eval_one(q: dict, mode: str, sem: asyncio.Semaphore) -> dict:
                         error=f"{'瞬时失败' if transient else '生成异常'}：{e.__class__.__name__}")
             return base
 
+        on_stage("执行预测 SQL")
         try:
-            pred_res = execute(db_id, base["pred_sql"])
+            pred_res = await asyncio.to_thread(execute, db_id, base["pred_sql"])
         except Exception as e:
             base.update(status="exec_failed", error=f"pred 执行失败：{e.__class__.__name__}: {e}")
             return base
@@ -258,15 +351,27 @@ async def main() -> None:
 
         async def run(q):
             nonlocal finished
-            r = await eval_one(q, mode, sem)
+            t0 = time.monotonic()
+            try:
+                r = await eval_one(q, mode, sem)
+            finally:
+                _INFLIGHT.pop(q["question_id"], None)
+            elapsed = time.monotonic() - t0
             _append_result(run_id, mode, r)
             finished += 1
             mark = {"correct": "OK", "wrong": "X"}.get(r["status"], "-")
             err = f"  [{r['error']}]" if r["error"] else ""
-            print(f"[{finished}/{total}] q{q['question_id']} {q['db_id']} {mark}{err}", flush=True)
+            print(f"[{finished}/{total}] {datetime.now().strftime('%H:%M:%S')} "
+                  f"q{q['question_id']} {q['db_id']} {mark} {elapsed:.1f}s{err}", flush=True)
             return r
 
-        await asyncio.gather(*[run(q) for q in todo])
+        hb = asyncio.create_task(_heartbeat())
+        try:
+            await asyncio.gather(*[run(q) for q in todo])
+        finally:
+            hb.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await hb
 
     results = _read_run(run_id)
     if not results:
