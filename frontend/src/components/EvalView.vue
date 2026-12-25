@@ -10,13 +10,55 @@ const expanded = ref<number | null>(null)
 const baselineRuns = computed(() => runs.value.filter(r => r.mode === 'baseline'))
 const oursRuns = computed(() => runs.value.filter(r => r.mode === 'ours'))
 
+// ── 对比 run 状态 ────────────────────────────────────────────
+const compareRunId = ref('')
+const compareRun = ref<EvalRunDetail | null>(null)
+const compareLoading = ref(false)
+
+const compareCandidates = computed(() =>
+  runs.value.filter(r => !selectedRun.value || r.run_id !== selectedRun.value.run_id)
+)
+const curLabel = computed(() => selectedRun.value?.mode === 'baseline' ? '基准' : '我们')
+const compareLabel = computed(() => compareRun.value?.mode === 'baseline' ? '基准' : '对比')
+
+const compareMap = computed(() => {
+  const m = new Map<number, EvalResult>()
+  for (const r of compareRun.value?.results ?? []) m.set(r.question_id, r)
+  return m
+})
+
+type CompareState = 'both_correct' | 'improved' | 'regressed' | 'both_wrong' | 'missing'
+
+function cmpItem(r: EvalResult): EvalResult | null {
+  return compareMap.value.get(r.question_id) ?? null
+}
+
+function cmpState(r: EvalResult): CompareState {
+  const c = cmpItem(r)
+  if (!c) return 'missing'
+  const mine = r.correct === true
+  const base = c.correct === true
+  if (mine && base) return 'both_correct'
+  if (mine && !base) return 'improved'
+  if (!mine && base) return 'regressed'
+  return 'both_wrong'
+}
+
+function cmpSymbol(r: EvalResult): string {
+  const c = cmpItem(r)
+  if (!c) return '未跑'
+  return c.correct === null ? '—' : (c.correct ? '✓' : '✗')
+}
+
 // ── 筛选 / 分页状态 ──────────────────────────────────────────
 type Verdict = 'all' | 'correct' | 'wrong' | 'failed'
+type CompareFilter = 'all' | 'base_correct' | 'base_wrong' | 'improved' | 'regressed' | 'both_correct' | 'both_wrong'
 const DB_ALL = '__all__'
 const PAGE_SIZES = [20, 50, 100]
 
 const dbFilter = ref<string>(DB_ALL)
 const verdictFilter = ref<Verdict>('all')
+const compareFilter = ref<CompareFilter>('all')
 const page = ref(1)
 const pageSize = ref(20)
 
@@ -28,12 +70,13 @@ function verdictOf(r: EvalResult): Exclude<Verdict, 'all'> {
   return 'failed'   // correct === null：执行失败 / 生成失败 / gold 跑不通
 }
 
-// 库下拉：始终列出全部库，题数按「判分筛选」交叉统计，0 条置灰
+// 库下拉：始终列出全部库，题数按「判分 + 对比筛选」交叉统计，0 条置灰
 const dbOptions = computed(() => {
   const counts = new Map<string, number>()
   for (const r of results.value) counts.set(r.db_id, 0)
   for (const r of results.value) {
     if (verdictFilter.value !== 'all' && verdictOf(r) !== verdictFilter.value) continue
+    if (!matchCompare(r)) continue
     counts.set(r.db_id, (counts.get(r.db_id) ?? 0) + 1)
   }
   return [...counts.entries()]
@@ -41,17 +84,60 @@ const dbOptions = computed(() => {
     .map(([id, n]) => ({ id, n }))
 })
 
-// 判分下拉：题数按「库筛选」交叉统计
+// 当前库筛选下的题池（供判分 / 对比下拉做交叉计数）
+function dbPool(): EvalResult[] {
+  return results.value.filter(r => dbFilter.value === DB_ALL || r.db_id === dbFilter.value)
+}
+
+// 判分下拉：题数按「库筛选 + 对比筛选」交叉统计
 const verdictCounts = computed(() => {
-  const pool = results.value.filter(r => dbFilter.value === DB_ALL || r.db_id === dbFilter.value)
+  const pool = dbPool().filter(matchCompare)
   const c = { all: pool.length, correct: 0, wrong: 0, failed: 0 }
   for (const r of pool) c[verdictOf(r)] += 1
   return c
 })
 
+// 对比下拉：题数按「库筛选 + 判分筛选」交叉统计
+const compareCounts = computed(() => {
+  const pool = dbPool().filter(r => verdictFilter.value === 'all' || verdictOf(r) === verdictFilter.value)
+  const c = {
+    all: 0, common: 0, missing: 0,
+    base_correct: 0, base_wrong: 0,
+    both_correct: 0, improved: 0, regressed: 0, both_wrong: 0,
+  }
+  for (const r of pool) {
+    c.all += 1
+    const s = cmpState(r)
+    if (s === 'missing') { c.missing += 1; continue }
+    c.common += 1
+    const cItem = cmpItem(r)!
+    const base = cItem.correct === true
+    if (base) c.base_correct += 1
+    else c.base_wrong += 1
+    c[s] += 1
+  }
+  return c
+})
+
+function matchCompare(r: EvalResult): boolean {
+  if (!compareRun.value || compareFilter.value === 'all') return true
+  if (!cmpItem(r)) return false
+  const s = cmpState(r)
+  switch (compareFilter.value) {
+    case 'base_correct': return cmpItem(r)!.correct === true
+    case 'base_wrong': return cmpItem(r)!.correct !== true
+    case 'improved': return s === 'improved'
+    case 'regressed': return s === 'regressed'
+    case 'both_correct': return s === 'both_correct'
+    case 'both_wrong': return s === 'both_wrong'
+  }
+  return true
+}
+
 const filtered = computed(() => results.value.filter(r =>
   (dbFilter.value === DB_ALL || r.db_id === dbFilter.value) &&
-  (verdictFilter.value === 'all' || verdictOf(r) === verdictFilter.value)
+  (verdictFilter.value === 'all' || verdictOf(r) === verdictFilter.value) &&
+  matchCompare(r)
 ))
 
 // 当前筛选下的实时正确率（分母口径与后端一致：只有 gold 跑不通的题剔除，执行/生成失败算答错）
@@ -105,12 +191,13 @@ function goPage(p: number) {
 function resetFilters() {
   dbFilter.value = DB_ALL
   verdictFilter.value = 'all'
+  compareFilter.value = 'all'
   page.value = 1
   expanded.value = null
 }
 
 // 切筛选 / 切每页条数 → 回第 1 页并收起详情
-watch([dbFilter, verdictFilter, pageSize], () => {
+watch([dbFilter, verdictFilter, compareFilter, pageSize], () => {
   page.value = 1
   expanded.value = null
 })
@@ -122,13 +209,41 @@ async function loadRuns() {
   runs.value = await api.listRuns().catch(() => [])
 }
 
+async function selectCompare(runId: string) {
+  compareRunId.value = runId
+  compareFilter.value = 'all'
+  compareRun.value = null
+  if (!runId) return
+  compareLoading.value = true
+  try {
+    compareRun.value = await api.getRun(runId).catch(() => null)
+  } finally {
+    compareLoading.value = false
+  }
+}
+
+function onCompareChange(e: Event) {
+  selectCompare((e.target as HTMLSelectElement).value)
+}
+
 async function openRun(runId: string) {
   selectedRun.value = await api.getRun(runId).catch(() => null)
   resetFilters()
+  compareRun.value = null
+  compareRunId.value = ''
+  if (!selectedRun.value) return
+  // 默认挑另一类模式里最新的一次 run 作为对比对象（ours ↔ baseline）
+  const wantMode = selectedRun.value.mode === 'baseline' ? 'ours' : 'baseline'
+  const candidates = runs.value.filter(r => r.run_id !== selectedRun.value!.run_id)
+  const preferred = candidates.find(r => r.mode === wantMode) ?? candidates[0]
+  if (preferred) await selectCompare(preferred.run_id)
 }
 
 function backToList() {
   selectedRun.value = null
+  compareRun.value = null
+  compareRunId.value = ''
+  compareFilter.value = 'all'
   expanded.value = null
 }
 
@@ -197,6 +312,17 @@ onMounted(loadRuns)
         </span>
       </div>
 
+      <!-- 对比概览 -->
+      <div v-if="compareLoading" class="compare-bar">对比数据加载中…</div>
+      <div v-else-if="compareRun" class="compare-bar">
+        <span class="compare-title">对比「{{ compareRun.run_id }}」（{{ compareLabel }} · {{ compareRun.results.length }} 题）</span>
+        <span class="cmp-pill ok">都做对 {{ compareCounts.both_correct }}</span>
+        <span class="cmp-pill bad">都做错 {{ compareCounts.both_wrong }}</span>
+        <span class="cmp-pill improved">{{ curLabel }}优 {{ compareCounts.improved }}</span>
+        <span class="cmp-pill regressed">{{ curLabel }}劣 {{ compareCounts.regressed }}</span>
+        <span v-if="compareCounts.missing" class="cmp-pill muted">{{ compareLabel }}未跑 {{ compareCounts.missing }}</span>
+      </div>
+
       <!-- 筛选工具栏 -->
       <div class="eval-toolbar">
         <label class="filter-field">
@@ -210,12 +336,35 @@ onMounted(loadRuns)
         </label>
 
         <label class="filter-field">
-          <span>判分</span>
+          <span>结果</span>
           <select v-model="verdictFilter">
             <option value="all">全部（{{ verdictCounts.all }}）</option>
             <option value="correct">正确（{{ verdictCounts.correct }}）</option>
             <option value="wrong">错误（{{ verdictCounts.wrong }}）</option>
             <option v-if="verdictCounts.failed" value="failed">失败（{{ verdictCounts.failed }}）</option>
+          </select>
+        </label>
+
+        <label class="filter-field">
+          <span>对比</span>
+          <select :value="compareRunId" @change="onCompareChange">
+            <option value="">不对比</option>
+            <option v-for="r in compareCandidates" :key="r.run_id" :value="r.run_id">
+              [{{ r.mode === 'baseline' ? '基准' : '我们' }}] {{ r.run_id }}（{{ accuracy(r) }}%）
+            </option>
+          </select>
+        </label>
+
+        <label v-if="compareRun" class="filter-field">
+          <span>对比明细</span>
+          <select v-model="compareFilter">
+            <option value="all">全部（{{ compareCounts.common }}）</option>
+            <option value="base_correct">{{ compareLabel }}做对（{{ compareCounts.base_correct }}）</option>
+            <option value="base_wrong">{{ compareLabel }}做错（{{ compareCounts.base_wrong }}）</option>
+            <option value="improved">{{ curLabel }}做对 · {{ compareLabel }}做错（{{ compareCounts.improved }}）</option>
+            <option value="regressed">{{ compareLabel }}做对 · {{ curLabel }}做错（{{ compareCounts.regressed }}）</option>
+            <option value="both_correct">都做对（{{ compareCounts.both_correct }}）</option>
+            <option value="both_wrong">都做错（{{ compareCounts.both_wrong }}）</option>
           </select>
         </label>
 
@@ -227,7 +376,7 @@ onMounted(loadRuns)
         </label>
 
         <button
-          v-if="dbFilter !== DB_ALL || verdictFilter !== 'all'"
+          v-if="dbFilter !== DB_ALL || verdictFilter !== 'all' || compareFilter !== 'all'"
           class="btn"
           @click="resetFilters"
         >重置</button>
@@ -243,22 +392,49 @@ onMounted(loadRuns)
       <div v-else class="result-list">
         <div v-for="r in pageItems" :key="r.question_id" class="result-item">
           <div class="result-row" @click="toggle(r.question_id)">
-            <span class="result-mark" :class="r.correct === null ? 'skip' : (r.correct ? 'ok' : 'bad')"> {{ r.correct === null ? '—' : (r.correct ? '✓' : '✗') }} </span>
+            <span class="result-mark" :class="r.correct === null ? 'skip' : (r.correct ? 'ok' : 'bad')" :title="`${curLabel}：${r.correct === null ? '失败' : (r.correct ? '正确' : '错误')}`"> {{ r.correct === null ? '—' : (r.correct ? '✓' : '✗') }} </span>
             <span class="result-qid">q{{ r.question_id }}</span>
             <span class="result-db">{{ r.db_id }}</span>
             <span class="result-diff">{{ r.difficulty }}</span>
+            <template v-if="compareRun">
+              <span
+                class="cmp-chip"
+                :class="cmpItem(r) ? (cmpItem(r)!.correct === null ? 'skip' : (cmpItem(r)!.correct ? 'ok' : 'bad')) : 'missing'"
+                :title="`${compareLabel}「${compareRun.run_id}」`"
+              >{{ compareLabel }} {{ cmpSymbol(r) }}</span>
+              <span v-if="cmpState(r) === 'improved'" class="diff-flag improved">较{{ compareLabel }}改善</span>
+              <span v-else-if="cmpState(r) === 'regressed'" class="diff-flag regressed">较{{ compareLabel }}回归</span>
+            </template>
             <span v-if="r.error" class="result-err">{{ r.error }}</span>
           </div>
           <div v-if="expanded === r.question_id" class="result-detail">
             <div class="detail-block"><strong>问题</strong><p>{{ r.question }}</p></div>
             <div class="detail-grid">
-              <div class="detail-block"><strong>预测 SQL</strong><pre>{{ r.pred_sql ?? '（生成失败）' }}</pre></div>
+              <div class="detail-block"><strong>{{ curLabel }}预测 SQL</strong><pre>{{ r.pred_sql ?? '（生成失败）' }}</pre></div>
               <div class="detail-block"><strong>Gold SQL</strong><pre>{{ r.gold_sql }}</pre></div>
             </div>
             <div class="detail-grid">
-              <div class="detail-block"><strong>预测结果</strong><pre>{{ fmtRes(r.pred_res) }}</pre></div>
+              <div class="detail-block"><strong>{{ curLabel }}预测结果</strong><pre>{{ fmtRes(r.pred_res) }}</pre></div>
               <div class="detail-block"><strong>Gold 结果</strong><pre>{{ fmtRes(r.gold_res) }}</pre></div>
             </div>
+            <template v-if="compareRun">
+              <div class="compare-detail-head">
+                <strong>{{ compareLabel }}（{{ compareRun.run_id }}）</strong>
+                <span v-if="cmpItem(r)" class="result-mark" :class="cmpItem(r)!.correct === null ? 'skip' : (cmpItem(r)!.correct ? 'ok' : 'bad')">
+                  {{ cmpItem(r)!.correct === null ? '—' : (cmpItem(r)!.correct ? '✓' : '✗') }}
+                </span>
+                <span v-else class="eval-empty">该对比记录中未包含此题</span>
+              </div>
+              <template v-if="cmpItem(r)">
+                <div class="detail-grid">
+                  <div class="detail-block"><strong>{{ compareLabel }}预测 SQL</strong><pre>{{ cmpItem(r)!.pred_sql ?? '（生成失败）' }}</pre></div>
+                  <div class="detail-block"><strong>{{ compareLabel }}预测结果</strong><pre>{{ fmtRes(cmpItem(r)!.pred_res) }}</pre></div>
+                </div>
+                <div v-if="cmpItem(r)!.gold_sql && cmpItem(r)!.gold_sql !== r.gold_sql" class="detail-grid">
+                  <div class="detail-block"><strong>{{ compareLabel }} Gold SQL（与当前 run 不同）</strong><pre>{{ cmpItem(r)!.gold_sql }}</pre></div>
+                </div>
+              </template>
+            </template>
           </div>
         </div>
       </div>
@@ -326,7 +502,25 @@ onMounted(loadRuns)
 .result-db { color: var(--muted); font-size: 12px; }
 .result-diff { font-size: 11px; padding: 2px 8px; border-radius: 20px; background: var(--line-soft); color: var(--muted); }
 .result-err { margin-left: auto; font-size: 12px; color: #e35d6a; }
+.cmp-chip { font-size: 11px; padding: 2px 8px; border-radius: 20px; white-space: nowrap; border: 1px dashed transparent; }
+.cmp-chip.ok { background: #e6f7ef; color: #10a37f; }
+.cmp-chip.bad { background: #fdecec; color: #e35d6a; }
+.cmp-chip.skip { background: var(--line-soft); color: var(--muted); }
+.cmp-chip.missing { background: transparent; color: var(--muted-2); border-color: var(--line); }
+.diff-flag { font-size: 11px; padding: 2px 8px; border-radius: 20px; white-space: nowrap; font-weight: 600; }
+.diff-flag.improved { background: #e6f7ef; color: #0b7a5c; }
+.diff-flag.regressed { background: #fff1e6; color: #c2610c; }
+.compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 14px; padding: 9px 12px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--panel); font-size: 12px; }
+.compare-title { font-weight: 600; color: var(--ink); margin-right: 4px; }
+.cmp-pill { padding: 2px 9px; border-radius: 20px; font-size: 11px; }
+.cmp-pill.ok { background: #e6f7ef; color: #10a37f; }
+.cmp-pill.bad { background: #fdecec; color: #e35d6a; }
+.cmp-pill.improved { background: #e6f7ef; color: #0b7a5c; }
+.cmp-pill.regressed { background: #fff1e6; color: #c2610c; }
+.cmp-pill.muted { background: var(--line-soft); color: var(--muted); }
 .result-detail { border-top: 1px solid var(--line-soft); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.compare-detail-head { display: flex; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--line-soft); }
+.compare-detail-head strong { font-size: 12px; color: var(--muted); }
 .detail-block strong { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
 .detail-block p { margin: 0; font-size: 13px; color: var(--ink); line-height: 1.6; }
 .detail-block pre { margin: 0; padding: 10px 12px; background: #f6f7f9; border-radius: 8px; font: 11px/1.6 'Cascadia Code', Consolas, monospace; white-space: pre-wrap; word-break: break-all; color: var(--ink); }

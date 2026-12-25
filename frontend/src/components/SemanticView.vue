@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api } from '../api'
+import CopyButton from './CopyButton.vue'
 import type { Metric, MetricInput, Semantic, SemanticInput, SemanticKind } from '../types'
 
 const tab = ref<'semantic' | 'metric'>('semantic')
@@ -24,6 +25,57 @@ const metForm = reactive<{ name: string; description: string; formula_nl: string
 })
 
 const KIND_LABEL: Record<SemanticKind, string> = { table: '表', column: '列', rule: '规则' }
+
+// ── 长文本悬浮提示 ────────────────────────────────────────
+const tip = ref<{ text: string; left: number; top: number } | null>(null)
+
+function showTip(e: MouseEvent, text: string | null | undefined) {
+  if (!text) return
+  const el = e.currentTarget as HTMLElement
+  // 未溢出（未被截断）就不弹
+  const clamped = el.getAttribute('data-clamp') === 'true'
+  const overflow = clamped
+    ? el.scrollHeight > el.clientHeight + 1
+    : el.scrollWidth > el.clientWidth + 1
+  if (!overflow) return
+  const rect = el.getBoundingClientRect()
+  const maxW = 460
+  const left = Math.max(12, Math.min(rect.left, window.innerWidth - maxW - 12))
+  let top = rect.bottom + 8
+  if (top + 220 > window.innerHeight - 12) top = Math.max(12, rect.top - 220 - 8)
+  tip.value = { text, left, top }
+}
+
+function hideTip() {
+  tip.value = null
+}
+
+// ── 内容复制 ────────────────────────────────────────────
+const copiedKey = ref<string | null>(null)
+let copyTimer: number | undefined
+
+async function copyText(key: string, text: string | null | undefined) {
+  if (!text) return
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    copiedKey.value = key
+    window.clearTimeout(copyTimer)
+    copyTimer = window.setTimeout(() => { copiedKey.value = null }, 1200)
+  } catch {
+    error.value = '复制失败，请手动选择文本复制'
+  }
+}
 
 const filteredSemantics = computed(() => {
   const kw = semSearch.value.trim().toLowerCase()
@@ -184,12 +236,17 @@ onMounted(load)
           </thead>
           <tbody>
             <tr v-for="s in filteredSemantics" :key="s.id">
-              <td><span class="kind-badge">{{ KIND_LABEL[s.kind] }}</span></td>
-              <td>{{ s.table_name ?? '—' }}</td>
-              <td>{{ s.column_name ?? '—' }}</td>
-              <td class="strong">{{ s.name || '—' }}</td>
-              <td class="content-cell">{{ s.content }}</td>
-              <td>{{ (s.aliases || []).join(', ') || '—' }}</td>
+              <td class="kind-cell"><span class="kind-badge">{{ KIND_LABEL[s.kind] }}</span></td>
+              <td><div class="ellipsis" @mouseenter="showTip($event, s.table_name)" @mouseleave="hideTip">{{ s.table_name ?? '—' }}</div></td>
+              <td><div class="ellipsis" @mouseenter="showTip($event, s.column_name)" @mouseleave="hideTip">{{ s.column_name ?? '—' }}</div></td>
+              <td class="strong"><div class="ellipsis" @mouseenter="showTip($event, s.name)" @mouseleave="hideTip">{{ s.name || '—' }}</div></td>
+              <td class="content-cell">
+                <div class="cell-flex">
+                  <div class="clamp-text" data-clamp="true" @mouseenter="showTip($event, s.content)" @mouseleave="hideTip">{{ s.content }}</div>
+                  <CopyButton :copied="copiedKey === `sem-${s.id}`" title="复制内容" @click="copyText(`sem-${s.id}`, s.content)" />
+                </div>
+              </td>
+              <td><div class="ellipsis" @mouseenter="showTip($event, (s.aliases || []).join(', '))" @mouseleave="hideTip">{{ (s.aliases || []).join(', ') || '—' }}</div></td>
               <td>{{ s.enabled ? '✓' : '✗' }}</td>
               <td class="ops">
                 <button @click="openSemanticEdit(s)">编辑</button>
@@ -217,13 +274,28 @@ onMounted(load)
           </thead>
           <tbody>
             <tr v-for="m in filteredMetrics" :key="m.id">
-              <td class="strong">{{ m.name }}</td>
-              <td class="content-cell">{{ m.description }}</td>
-              <td class="content-cell">{{ m.formula_nl }}</td>
-              <td class="content-cell mono">{{ m.formula_sql ?? '—' }}</td>
-              <td>{{ m.aggregation ?? '—' }}</td>
-              <td>{{ (m.dimensions || []).join(', ') || '—' }}</td>
-              <td>{{ m.unit ?? '—' }}</td>
+              <td class="strong"><div class="ellipsis" @mouseenter="showTip($event, m.name)" @mouseleave="hideTip">{{ m.name }}</div></td>
+              <td class="content-cell">
+                <div class="cell-flex">
+                  <div class="clamp-text" data-clamp="true" @mouseenter="showTip($event, m.description)" @mouseleave="hideTip">{{ m.description || '—' }}</div>
+                  <CopyButton v-if="m.description" :copied="copiedKey === `met-desc-${m.id}`" title="复制描述" @click="copyText(`met-desc-${m.id}`, m.description)" />
+                </div>
+              </td>
+              <td class="content-cell">
+                <div class="cell-flex">
+                  <div class="clamp-text" data-clamp="true" @mouseenter="showTip($event, m.formula_nl)" @mouseleave="hideTip">{{ m.formula_nl }}</div>
+                  <CopyButton :copied="copiedKey === `met-nl-${m.id}`" title="复制口径" @click="copyText(`met-nl-${m.id}`, m.formula_nl)" />
+                </div>
+              </td>
+              <td class="content-cell mono">
+                <div class="cell-flex">
+                  <div class="clamp-text" data-clamp="true" @mouseenter="showTip($event, m.formula_sql)" @mouseleave="hideTip">{{ m.formula_sql || '—' }}</div>
+                  <CopyButton v-if="m.formula_sql" :copied="copiedKey === `met-sql-${m.id}`" title="复制 SQL 片段" @click="copyText(`met-sql-${m.id}`, m.formula_sql)" />
+                </div>
+              </td>
+              <td><div class="ellipsis" @mouseenter="showTip($event, m.aggregation)" @mouseleave="hideTip">{{ m.aggregation ?? '—' }}</div></td>
+              <td><div class="ellipsis" @mouseenter="showTip($event, (m.dimensions || []).join(', '))" @mouseleave="hideTip">{{ (m.dimensions || []).join(', ') || '—' }}</div></td>
+              <td><div class="ellipsis" @mouseenter="showTip($event, m.unit)" @mouseleave="hideTip">{{ m.unit ?? '—' }}</div></td>
               <td>{{ m.enabled ? '✓' : '✗' }}</td>
               <td class="ops">
                 <button @click="openMetricEdit(m)">编辑</button>
@@ -292,6 +364,11 @@ onMounted(load)
         </div>
       </div>
     </div>
+
+    <!-- 长文本悬浮全文 -->
+    <Teleport to="body">
+      <div v-if="tip" class="hover-tip" :style="{ left: tip.left + 'px', top: tip.top + 'px' }">{{ tip.text }}</div>
+    </Teleport>
   </div>
 </template>
 
@@ -309,10 +386,15 @@ onMounted(load)
 .table-wrap th, .table-wrap td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
 .table-wrap th { position: sticky; top: 0; background: #fafbfc; color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; }
 .table-wrap td.strong { font-weight: 600; color: var(--ink); }
-.table-wrap td.content-cell { max-width: 320px; white-space: normal; word-break: break-word; color: var(--ink-2); }
+.table-wrap td.content-cell { position: relative; max-width: 360px; padding-right: 34px; white-space: normal; word-break: break-word; color: var(--ink-2); }
 .table-wrap td.mono { font-family: Consolas, monospace; font-size: 12px; }
+.ellipsis { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-flex { display: block; }
+.clamp-text { max-width: 300px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; white-space: pre-wrap; }
+.hover-tip { position: fixed; z-index: 200; max-width: 460px; max-height: 55vh; overflow: auto; padding: 10px 12px; border-radius: 8px; background: #1f2329; color: #fff; font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; box-shadow: 0 6px 20px rgba(0,0,0,.22); pointer-events: none; }
 .table-wrap td.empty { text-align: center; color: var(--muted); padding: 24px; }
-.kind-badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; background: var(--primary-soft); color: var(--primary); }
+.kind-cell { white-space: nowrap; width: 1%; }
+.kind-badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 20px; background: var(--primary-soft); color: var(--primary); white-space: nowrap; }
 .ops { white-space: nowrap; }
 .ops button { margin-right: 6px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; cursor: pointer; font-size: 12px; }
 .ops button.danger { color: #e35d6a; }
