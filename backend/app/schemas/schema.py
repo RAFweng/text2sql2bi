@@ -71,3 +71,41 @@ class Dashboard(BaseModel):
 
 class SuggestionsResponse(BaseModel):
     suggestions: list[str]
+
+
+# ── 语义层 ──────────────────────────────────────────────
+class SemanticUpsert(BaseModel):
+    kind: Literal["table", "column", "rule"]
+    table_name: str | None = Field(default=None, max_length=200)
+    column_name: str | None = Field(default=None, max_length=200)
+    name: str = Field(default="", max_length=200)   # rule 可空（无天然标题），table/column 填友好名
+    content: str = Field(min_length=1, max_length=5000)
+    aliases: list[str] = Field(default_factory=list)
+    enabled: bool = True
+
+
+class Semantic(SemanticUpsert):
+    id: int
+    datasource_id: str
+    created_at: str
+    updated_at: str
+
+
+# ── 指标层 ──────────────────────────────────────────────
+class MetricUpsert(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=2000)
+    formula_nl: str = Field(min_length=1, max_length=2000)
+    formula_sql: str | None = Field(default=None, max_length=2000)
+    aggregation: str | None = Field(default=None, max_length=50)
+    dimensions: list[str] = Field(default_factory=list)
+    unit: str | None = Field(default=None, max_length=50)
+    aliases: list[str] = Field(default_factory=list)
+    enabled: bool = True
+
+
+class Metric(MetricUpsert):
+    id: int
+    datasource_id: str
+    created_at: str
+    updated_at: str

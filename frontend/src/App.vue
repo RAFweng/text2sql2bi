@@ -4,13 +4,14 @@ import { format } from 'sql-formatter'
 import { api } from './api'
 import ChartView from './components/ChartView.vue'
 import EvalView from './components/EvalView.vue'
+import SemanticView from './components/SemanticView.vue'
 import type { Dashboard, QueryHistoryRecord, QueryResponse } from './types'
 
 const question = ref('')
 const loading = ref(false)
 const syncing = ref(false)
 const online = ref(false)
-const activePage = ref<'analysis' | 'dashboards' | 'history' | 'eval'>('analysis')
+const activePage = ref<'analysis' | 'dashboards' | 'history' | 'eval' | 'semantic'>('analysis')
 const result = ref<QueryResponse | null>(null)
 const dashboards = ref<Dashboard[]>([])
 const queryHistory = ref<QueryHistoryRecord[]>([])
@@ -31,6 +32,7 @@ const pageHeading = computed(() => ({
   dashboards: ['数据工作台 / 数据看板', '沉淀你的关键业务洞察'],
   history: ['数据工作台 / 查询历史', '回顾每一次数据探索'],
   eval: ['数据工作台 / 评估', '查看 BIRD 评测记录'],
+  semantic: ['数据工作台 / 语义指标', '维护字段口径与业务指标'],
 }[activePage.value]))
 const filteredHistory = computed(() => {
   const keyword = historySearch.value.trim().toLowerCase()
@@ -77,7 +79,7 @@ function toggleSidebar() {
   sidebarCollapsed.value = !sidebarCollapsed.value
 }
 
-async function showPage(page: 'analysis' | 'dashboards' | 'history' | 'eval') {
+async function showPage(page: 'analysis' | 'dashboards' | 'history' | 'eval' | 'semantic') {
   activePage.value = page
   error.value = ''
   if (page === 'dashboards') dashboards.value = await api.dashboards().catch(() => [])
@@ -227,6 +229,13 @@ onMounted(async () => {
             <path d="M8 17v-3l4-4 4 4v3" />
           </svg>
           <span>评估</span>
+        </button>
+        <button :class="['nav-item', { active: activePage === 'semantic' }]" @click="showPage('semantic')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+          </svg>
+          <span>语义指标</span>
         </button>
 
         <p class="nav-label">已保存看板</p>
@@ -406,6 +415,10 @@ onMounted(async () => {
             <h2>{{ historySearch ? '没有匹配的查询' : '暂无查询历史' }}</h2>
             <p>{{ historySearch ? '换一个关键词试试。' : '成功执行的自然语言查询会自动保存在这里。' }}</p>
           </section>
+        </template>
+
+        <template v-else-if="activePage === 'semantic'">
+          <SemanticView />
         </template>
 
         <template v-else>

@@ -1,4 +1,4 @@
-active: text2sql2bi
+active: bird_california_schools
 datasources:
 - id: text2sql2bi
   engine: postgres

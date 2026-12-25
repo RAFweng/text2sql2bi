@@ -1,7 +1,7 @@
 """BIRD mini-dev 评估：两种模式 + 自定义 run_id 分轮续跑。
 
 - baseline：用 BIRD 官方 prompt（全量 schema）→ LLM，作为「模型基准」。
-- ours：走我们自己的链路（Qdrant 检索 + 自己的 sql_generation_prompt）→ LLM。
+- ours：走我们自己的链路（Qdrant 检索 schema + 语义层/指标层 + 自己的 sql_generation_prompt）→ LLM。
 
 EX 口径与官方 evaluation_ex.py 一致：预测 SQL 与 gold SQL 的结果集 set 相等（float round 6 位容差），分难度统计。
 
@@ -37,6 +37,7 @@ from app.core.config import PROJECT_ROOT, settings
 from app.services.eval_service import summarize
 from app.services.llm import invoke_text
 from app.services.schema_catalog import search_schema_for
+from app.services.vector_store import search_metric_for, search_semantic_for
 from app.services.text2sql import generate_sql_text
 
 DATA_DIR = PROJECT_ROOT / "tmp" / "bird" / "minidev" / "minidev" / "dev_databases"
@@ -203,14 +204,27 @@ async def generate_pred(q: dict, mode: str, on_stage=None) -> str:
         if not docs:
             raise GenFailed("检索结果为空：该数据源的 collection 尚未同步")
         schema_context = "\n\n".join(d["content"] for d in docs)
+
+        # 语义层 / 指标层检索（rule 已从检索排除；evidence 评测时按题直接拼接，对齐 baseline）
+        ds_id = f"bird_{q['db_id']}"
+        stage("检索语义层 / 指标层")
+        sem_docs = await call_with_retry(f"q{qid} semantic", search_semantic_for, ds_id, q["question"])
+        met_docs = await call_with_retry(f"q{qid} metric", search_metric_for, ds_id, q["question"])
+        semantic_context = "\n\n".join(d.get("_doc") or d.get("content") or "" for d in sem_docs)
+        metric_context = "\n\n".join(d.get("_doc") or d.get("content") or "" for d in met_docs)
+
+        # evidence 拼接：与 baseline 一致，evidence 置于 question 之前
         question_text = q["question"]
         if q.get("evidence"):
-            question_text += f"\n\n补充说明：{q['evidence']}"
+            question_text = f"{q['evidence']}\n{question_text}"
 
         stage(f"等待 LLM 返回 (超时 {settings.LLM_TIMEOUT_SECONDS}s)")
 
         async def _gen():
-            sql, error = await generate_sql_text(schema_context, question_text, dialect="sqlite")
+            sql, error = await generate_sql_text(
+                schema_context, question_text, dialect="sqlite",
+                semantic_context=semantic_context, metric_context=metric_context,
+            )
             if error:
                 raise GenFailed(error)
             return sql

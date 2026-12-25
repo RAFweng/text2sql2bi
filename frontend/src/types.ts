@@ -72,3 +72,58 @@ export interface EvalResult {
 export interface EvalRunDetail extends EvalRunSummary {
   results: EvalResult[]
 }
+
+// ── 语义层 / 指标层 ──────────────────────────────────────
+export type SemanticKind = 'table' | 'column' | 'rule'
+
+export interface Semantic {
+  id: number
+  datasource_id: string
+  kind: SemanticKind
+  table_name: string | null
+  column_name: string | null
+  name: string
+  content: string
+  aliases: string[]
+  enabled: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface SemanticInput {
+  kind: SemanticKind
+  table_name: string | null
+  column_name: string | null
+  name: string
+  content: string
+  aliases: string[]
+  enabled: boolean
+}
+
+export interface Metric {
+  id: number
+  datasource_id: string
+  name: string
+  description: string
+  formula_nl: string
+  formula_sql: string | null
+  aggregation: string | null
+  dimensions: string[]
+  unit: string | null
+  aliases: string[]
+  enabled: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface MetricInput {
+  name: string
+  description: string
+  formula_nl: string
+  formula_sql: string | null
+  aggregation: string | null
+  dimensions: string[]
+  unit: string | null
+  aliases: string[]
+  enabled: boolean
+}

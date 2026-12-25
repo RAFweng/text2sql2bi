@@ -19,42 +19,63 @@ def sql_generation_prompt(
         question: str,
         error_msg: str | None,
         dialect: str = "postgres",
+        semantic_context: str = "",
+        metric_context: str = "",
 ) -> str:
     """把用户问题转换成只读 SELECT SQL 的 prompt。
 
     明确告知数据库方言；只读约束；只用 Schema 里真实存在的表字段；
-    不硬编码任何业务规则（业务语义后续走数据源配置/语义层）。
+    业务规则与指标口径由语义层/指标层提供。
+    语义层/指标层为空时不渲染对应 section，避免空 section 干扰模型。
     """
     history = history or "无"
     error_msg = error_msg or "无"
+    semantic_context = (semantic_context or "").strip()
+    metric_context = (metric_context or "").strip()
+
+    sections = []
+    if semantic_context:
+        sections.append(f"## 语义层（字段 / 表 / 业务规则说明）\n{semantic_context}")
+    if metric_context:
+        sections.append(f"## 指标层（业务指标口径，如果相关优先采用）\n{metric_context}")
+    sections_block = ("\n\n".join(sections) + "\n\n") if sections else ""
+
+    rules = [
+        "1. 只生成一条 SELECT 查询，禁止任何写操作（INSERT/UPDATE/DELETE）和 DDL。",
+        "2. 只能使用 Schema 中实际存在的表和字段；问题涉及的表或字段不存在时，不要臆造，直接返回 error。",
+        "3. 查询结果要恰好回答用户所问，不多不少：问某一列就只 SELECT 那一列，不带无关列。",
+        f"4. 使用 {dialect} 方言的语法。",
+        "5. 需要计算的值（金额、比率、占比等）用 Schema 里真实存在的列计算，不要假设不存在的列名。",
+    ]
+    if metric_context:
+        rules.append("6. 若问题涉及指标层已定义的指标，必须按其口径公式计算，不要自行发明口径。")
+    if semantic_context:
+        rules.append("7. 字段含义与取值规则以语义层为准。")
+    rules_text = "\n".join(rules)
 
     return f"""你是一名资深的数据分析专家。下面提供了一段数据库 Schema 和一个自然语言问题，请根据 Schema 生成一条能正确回答该问题的 SQL 查询。
 
-## 数据库引擎
-{dialect}
+## 必须遵守的规则：
+{rules_text}
 
-## 数据库 Schema
-{schema_context}
+## 输出格式要求：
+只输出一个 JSON 对象，不要任何解释、不要 Markdown 代码块包裹：
+{SQL_OUTPUT_EXAMPLE}
 
 ## 用户问题
 {question}
 
+## 数据库引擎或方言：
+{dialect}
+
+## 相关表格 Schema:
+{schema_context}
+{sections_block}
 ## 最近对话
 {history}
-
 ## 上一次报错（用于修正，若为"无"则忽略）
 {error_msg}
-
-## 要求
-1. 只生成一条 SELECT 查询，禁止任何写操作（INSERT/UPDATE/DELETE）和 DDL。
-2. 只能使用 Schema 中实际存在的表和字段；问题涉及的表或字段不存在时，不要臆造，直接返回 error。
-3. 查询结果要恰好回答用户所问，不多不少：问某一列就只 SELECT 那一列，不带无关列。
-4. 使用 {dialect} 方言的语法。
-5. 需要计算的值（金额、比率、占比等）用 Schema 里真实存在的列计算，不要假设不存在的列名。
-
-## 输出格式
-只输出一个 JSON 对象，不要任何解释、不要 Markdown 代码块包裹：
-{SQL_OUTPUT_EXAMPLE}"""
+"""
 
 
 def chart_recommendation_prompt(

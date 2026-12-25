@@ -38,3 +38,38 @@ CREATE TABLE IF NOT EXISTS bi_dashboard (
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 语义层（按 datasource_id 区分）：字段/表/业务规则说明
+CREATE TABLE IF NOT EXISTS bi_semantic (
+    id            BIGSERIAL PRIMARY KEY,
+    datasource_id TEXT      NOT NULL,
+    kind          TEXT      NOT NULL,
+    table_name    TEXT,
+    column_name   TEXT,
+    name          TEXT      NOT NULL,
+    content       TEXT      NOT NULL,
+    aliases       TEXT[]    NOT NULL DEFAULT '{}',
+    enabled       BOOLEAN   NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_semantic_datasource ON bi_semantic (datasource_id);
+CREATE INDEX IF NOT EXISTS idx_semantic_ds_kind   ON bi_semantic (datasource_id, kind);
+
+-- 指标层（按 datasource_id 区分）：业务指标口径
+CREATE TABLE IF NOT EXISTS bi_metric (
+    id            BIGSERIAL PRIMARY KEY,
+    datasource_id TEXT      NOT NULL,
+    name          TEXT      NOT NULL,
+    description   TEXT      NOT NULL,
+    formula_nl    TEXT      NOT NULL,
+    formula_sql   TEXT,
+    aggregation   TEXT,
+    dimensions    TEXT[]    NOT NULL DEFAULT '{}',
+    unit          TEXT,
+    aliases       TEXT[]    NOT NULL DEFAULT '{}',
+    enabled       BOOLEAN   NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_metric_datasource ON bi_metric (datasource_id);

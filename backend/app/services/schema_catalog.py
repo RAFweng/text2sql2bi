@@ -102,7 +102,7 @@ async def sync_schema() -> int:
     return len(db_tables)
 
 
-async def search_schema_for(datasource_id: str, query_text: str, top_k: int = 10):
+async def search_schema_for(datasource_id: str, query_text: str, top_k: int = 6):
     """在指定数据源的 collection 里检索相关表（供生产与评估复用）。"""
     query_vector = (await embed_texts([query_text]))[0]
 
@@ -122,7 +122,7 @@ async def search_schema_for(datasource_id: str, query_text: str, top_k: int = 10
     return results
 
 
-async def search_schema(query_text: str, top_k: int = 10):
+async def search_schema(query_text: str, top_k: int = 6):
     """检索当前 active 数据源的相关表。"""
     await ensure_collection()
     return await search_schema_for(get_datasource().id, query_text, top_k)

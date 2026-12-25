@@ -14,6 +14,7 @@ from app.datasources import get_datasource
 from app.services.chart import generate_chart
 from app.services.llm import invoke_text
 from app.services.schema_catalog import search_schema
+from app.services.vector_store import search_metric, search_semantic
 from app.services.sql_guard import secure_sql
 
 logger = logging.getLogger(__name__)
@@ -32,10 +33,26 @@ class BIState(TypedDict, total=False):
     chart: dict[str, Any]
     chart_type: str
     column_types: dict[str, str]
+    semantic_context: str
+    metric_context: str
+
+
+async def _retrieve_optional(fn, question: str) -> str:
+    """检索语义层/指标层，失败降级为空串，不阻断主链路。
+
+    top_k / min_score 等参数由 fn 的默认值决定（语义排除 rule、指标取 top-3）。
+    """
+    try:
+        docs = await fn(question)
+    except Exception as e:
+        logger.warning("语义/指标检索失败：%s: %s", e.__class__.__name__, e)
+        return ""
+    parts = [d.get("_doc") or d.get("content") or "" for d in docs]
+    return "\n\n".join(p for p in parts if p)
 
 
 async def retrieve_schema(state: BIState) -> dict:
-    """节点1：向量检索相关表结构，拼成 schema 上下文。"""
+    """节点1：向量检索相关表结构 + 语义层/指标层，拼成 schema 上下文。"""
     try:
         documents = await search_schema(state['question'])
     except Exception as e:
@@ -50,7 +67,15 @@ async def retrieve_schema(state: BIState) -> dict:
     if not context:
         return {"error": "尚未同步数据源 Schema，请先同步数据源"}
 
-    return {"schema_context": context, "error": None}
+    semantic_context = await _retrieve_optional(search_semantic, state['question'])
+    metric_context = await _retrieve_optional(search_metric, state['question'])
+
+    return {
+        "schema_context": context,
+        "semantic_context": semantic_context,
+        "metric_context": metric_context,
+        "error": None,
+    }
 
 
 async def generate_sql(state: BIState) -> dict:
@@ -66,6 +91,8 @@ async def generate_sql(state: BIState) -> dict:
         history,
         state.get('error', None),
         get_datasource().dialect,
+        state.get('semantic_context', ''),
+        state.get('metric_context', ''),
     )
     if error:
         return {"error": error, "attempt": attempt}
@@ -93,12 +120,17 @@ async def generate_sql_text(
         history: str = "无",
         error_msg: str | None = None,
         dialect: str = "postgres",
+        semantic_context: str = "",
+        metric_context: str = "",
 ) -> tuple[str | None, str | None]:
     """生成 SQL 文本的核心逻辑（生产节点与评估复用）。
 
     返回 (sql, error)：成功时 sql 非空、error 为 None；失败时反之。
     """
-    prompt = sql_generation_prompt(schema_context, history, question, error_msg, dialect)
+    prompt = sql_generation_prompt(
+        schema_context, history, question, error_msg, dialect,
+        semantic_context, metric_context,
+    )
     try:
         content = await invoke_text(prompt)
     except Exception as e:

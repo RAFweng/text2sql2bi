@@ -1,4 +1,4 @@
-import type { Dashboard, EvalRunDetail, EvalRunSummary, QueryHistoryRecord, QueryResponse } from './types'
+import type { Dashboard, EvalRunDetail, EvalRunSummary, Metric, MetricInput, QueryHistoryRecord, QueryResponse, Semantic, SemanticInput } from './types'
 
 const API = '/api/v1'
 
@@ -32,4 +32,20 @@ export const api = {
   deleteHistory: (id: number) => request<void>(`/history/${id}`, { method: 'DELETE' }),
   listRuns: () => request<EvalRunSummary[]>('/eval/runs'),
   getRun: (runId: string) => request<EvalRunDetail>(`/eval/runs/${runId}`),
+  // 语义层
+  semanticList: (params?: { kind?: string; q?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.kind) qs.set('kind', params.kind)
+    if (params?.q) qs.set('q', params.q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<Semantic[]>(`/semantic${suffix}`)
+  },
+  semanticCreate: (body: SemanticInput) => request<Semantic>('/semantic', { method: 'POST', body: JSON.stringify(body) }),
+  semanticUpdate: (id: number, body: SemanticInput) => request<Semantic>(`/semantic/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  semanticDelete: (id: number) => request<void>(`/semantic/${id}`, { method: 'DELETE' }),
+  // 指标层
+  metricList: () => request<Metric[]>('/metric'),
+  metricCreate: (body: MetricInput) => request<Metric>('/metric', { method: 'POST', body: JSON.stringify(body) }),
+  metricUpdate: (id: number, body: MetricInput) => request<Metric>(`/metric/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  metricDelete: (id: number) => request<void>(`/metric/${id}`, { method: 'DELETE' }),
 }
